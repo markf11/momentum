@@ -321,6 +321,8 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
         feeds: state.feeds.filter((feed) => feed.id !== id),
         events: state.events.filter((event) => event.feedId !== id),
       }));
+      const { triggerScheduleAllTasks } = useTaskStore.getState();
+      await triggerScheduleAllTasks();
     } catch (error) {
       console.error("Failed to remove feed:", error);
       throw error;
@@ -362,6 +364,8 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
           f.id === id ? { ...f, enabled: !f.enabled } : f
         ),
       }));
+      const { triggerScheduleAllTasks } = useTaskStore.getState();
+      await triggerScheduleAllTasks();
     } catch (error) {
       console.error("Failed to toggle feed:", error);
       throw error;
@@ -403,6 +407,10 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
           feed.id === id ? { ...feed, ...updates } : feed
         ),
       }));
+      if (updates.enabled !== undefined) {
+        const { triggerScheduleAllTasks } = useTaskStore.getState();
+        await triggerScheduleAllTasks();
+      }
     } catch (error) {
       console.error("Failed to update feed:", error);
       throw error;
