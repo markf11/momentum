@@ -1,3 +1,11 @@
+# Calendar loop Motion-parity fix
+
+- [x] Make local calendars usable end-to-end in the calendar UI and store
+- [x] Use enabled external calendar events as scheduler busy time
+- [x] Re-plan after external calendar syncs
+- [x] Push scheduled tasks to Google as separate chunk events after each re-plan
+- [x] Add regression tests and run type-check/lint/build
+
 # IMPORTANT
 
 - pending waitlist - need a way to resend emails with new tokens or for users that signup again to get a new email

@@ -12,6 +12,7 @@ export type BusyEventRow = Pick<
   | "isMaster"
   | "masterEventId"
   | "status"
+  | "allDay"
 >;
 
 function isCancelled(row: BusyEventRow): boolean {
@@ -20,6 +21,16 @@ function isCancelled(row: BusyEventRow): boolean {
 
 function isSeries(row: BusyEventRow): boolean {
   return Boolean(row.recurrenceRule) && (row.isRecurring || row.isMaster);
+}
+
+/** Removes synced copies of Momentum-pushed task blocks from busy time. */
+export function withoutPushedEventEchoes<
+  T extends { externalEventId: string | null },
+>(rows: readonly T[], pushedExternalEventIds: ReadonlySet<string>): T[] {
+  return rows.filter(
+    (row) =>
+      !row.externalEventId || !pushedExternalEventIds.has(row.externalEventId)
+  );
 }
 
 /**
@@ -33,7 +44,8 @@ function isSeries(row: BusyEventRow): boolean {
  *   `masterEventId` points at it), those rows are the authoritative expansion
  *   — moved, cancelled and edited occurrences included — so the master is
  *   not expanded again.
- * - Cancelled rows never block.
+ * - Cancelled rows never block. All-day rows describe the day rather than a
+ *   busy interval, so they do not block either.
  */
 export function toBusyEvents(rows: readonly BusyEventRow[]): BusyEvent[] {
   const expandedMasters = new Set(
@@ -41,7 +53,7 @@ export function toBusyEvents(rows: readonly BusyEventRow[]): BusyEvent[] {
   );
   const events: BusyEvent[] = [];
   for (const row of rows) {
-    if (isCancelled(row)) continue;
+    if (isCancelled(row) || row.allDay) continue;
     const series = isSeries(row) && !row.masterEventId;
     if (series && expandedMasters.has(row.id)) continue;
     events.push({

@@ -7,6 +7,7 @@ import { CalDAVCalendarService } from "@/lib/caldav-calendar";
 import { newDate } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 import {
   classifyCalDAVError,
@@ -249,6 +250,7 @@ export async function POST(request: NextRequest) {
           { calendarId },
           LOG_SOURCE
         );
+        requestReplan(userId);
       } catch (syncError) {
         logger.error(
           `Failed to perform initial sync of CalDAV calendar: ${newCalendar.id}`,

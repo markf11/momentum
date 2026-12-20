@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "calendar-feed-route";
 
@@ -72,6 +73,7 @@ export async function PATCH(
       },
       data: updates,
     });
+    requestReplan(userId);
     return NextResponse.json(updated);
   } catch (error) {
     logger.error(
@@ -110,6 +112,7 @@ export async function DELETE(
         userId,
       },
     });
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

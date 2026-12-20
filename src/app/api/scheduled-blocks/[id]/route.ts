@@ -44,7 +44,7 @@ export async function PATCH(
     const result = await prisma.$transaction(async (tx) => {
       await tx.scheduledBlock.update({
         where: { id },
-        data: { start, end, locked: true, status: "locked" },
+        data: { start, end, locked: true, status: "locked", pushDirty: true },
       });
       await tx.scheduledBlock.updateMany({
         where: { taskId: existing.taskId, id: { not: id } },

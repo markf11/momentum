@@ -1,4 +1,5 @@
 import { GaxiosError } from "gaxios";
+
 import {
   createGoogleEvent,
   deleteGoogleEvent,
@@ -9,9 +10,47 @@ import { prisma } from "@/lib/prisma";
 
 const LOG_SOURCE = "task-block-push";
 
-/**
- * Detects if a GaxiosError is a 404/410 (Not Found / Gone).
- */
+type PushBlock = {
+  id: string;
+  taskId: string;
+  start: Date;
+  end: Date;
+  externalEventId: string | null;
+  externalFeedId: string | null;
+  pushDirty: boolean;
+};
+
+export type OrphanedPushBlock = Pick<
+  PushBlock,
+  "externalEventId" | "externalFeedId"
+>;
+
+type PushTask = {
+  id: string;
+  userId: string | null;
+  title: string;
+  status: string;
+  blockEventId: string | null;
+  blockFeedId: string | null;
+  blockDirty: boolean;
+  scheduledBlocks: PushBlock[];
+};
+
+type PushSettings = {
+  pushTasksToCalendar: boolean;
+  pushTasksFeedId: string | null;
+} | null;
+
+type GoogleFeed = {
+  id: string;
+  type: string;
+  url: string | null;
+  accountId: string | null;
+};
+
+type FeedCache = Map<string, GoogleFeed | null>;
+
+/** Detects if a Google API error means the remote event is already gone. */
 function isGoogleEventNotFound(error: unknown): boolean {
   if (error instanceof GaxiosError) {
     const status = error.response?.status;
@@ -20,434 +59,385 @@ function isGoogleEventNotFound(error: unknown): boolean {
   return false;
 }
 
-/**
- * Pushes a task's scheduled block to Google Calendar.
- * Handles create, update, or delete of the calendar event based on current state.
- * Handles feed changes (delete from old, create on new).
- */
-export async function pushTaskBlock(userId: string, taskId: string) {
-  try {
-    // Load task and user settings in parallel
-    const [task, settings, userSettings] = await Promise.all([
-      prisma.task.findUnique({
-        where: { id: taskId, userId },
-      }),
-      prisma.autoScheduleSettings.findUnique({
-        where: { userId },
-      }),
-      prisma.userSettings.findUnique({
-        where: { userId },
-      }),
-    ]);
-    const timeZone = userSettings?.timeZone;
-
-    if (!task) {
-      logger.warn(`Task not found for push: ${taskId}`, { userId }, LOG_SOURCE);
-      return;
-    }
-
-    if (!settings) {
-      logger.warn(
-        `AutoScheduleSettings not found for push`,
-        { userId },
-        LOG_SOURCE
-      );
-      return;
-    }
-
-    // Determine desired state
-    const shouldExist =
-      settings.pushTasksToCalendar &&
-      settings.pushTasksFeedId &&
-      task.scheduledStart &&
-      task.scheduledEnd &&
-      task.status !== "completed";
-
-    // Load the target calendar feed (new feed if changing, or current feed if updating)
-    let targetFeed = null;
-    let targetAccountId = null;
-    let targetCalendarId = null;
-
-    if (shouldExist) {
-      targetFeed = await prisma.calendarFeed.findUnique({
-        where: { id: settings.pushTasksFeedId! },
-        include: { account: true },
-      });
-
-      if (!targetFeed) {
-        logger.warn(
-          `Target calendar feed not found: ${settings.pushTasksFeedId}`,
-          { userId },
-          LOG_SOURCE
-        );
-        if (task.blockEventId) {
-          await prisma.task.update({
-            where: { id: taskId },
-            data: { blockDirty: true },
-          });
-        }
-        return;
-      }
-
-      // Validate feed is GOOGLE type
-      if (targetFeed.type !== "GOOGLE") {
-        logger.error(
-          `Feed must be GOOGLE type for task block push`,
-          { feedId: targetFeed.id, feedType: targetFeed.type, userId },
-          LOG_SOURCE
-        );
-        return;
-      }
-
-      // Validate feed has required fields
-      if (!targetFeed.accountId || !targetFeed.url) {
-        logger.error(
-          `Feed missing accountId or URL`,
-          { feedId: targetFeed.id, userId },
-          LOG_SOURCE
-        );
-        return;
-      }
-
-      targetAccountId = targetFeed.accountId;
-      targetCalendarId = targetFeed.url;
-    }
-
-    // Load the old feed (where event currently lives) if event exists
-    let oldFeed = null;
-    let oldAccountId = null;
-    let oldCalendarId = null;
-
-    if (task.blockEventId && task.blockFeedId) {
-      oldFeed = await prisma.calendarFeed.findUnique({
-        where: { id: task.blockFeedId },
-        include: { account: true },
-      });
-
-      if (
-        oldFeed &&
-        oldFeed.type === "GOOGLE" &&
-        oldFeed.accountId &&
-        oldFeed.url
-      ) {
-        oldAccountId = oldFeed.accountId;
-        oldCalendarId = oldFeed.url;
-      }
-    }
-
-    // Handle state transitions
-    if (shouldExist && !task.blockEventId) {
-      // Create new event
-      await createNewEvent(
-        userId,
-        taskId,
-        task,
-        targetAccountId!,
-        targetCalendarId!,
-        targetFeed!.id,
-        timeZone
-      );
-    } else if (shouldExist && task.blockEventId && task.blockFeedId) {
-      // Check if feed changed
-      if (task.blockFeedId !== settings.pushTasksFeedId) {
-        // Feed changed: delete from old, create on new
-        await deleteEventFromFeed(userId, taskId, oldAccountId, oldCalendarId, task.blockEventId);
-        await createNewEvent(
-          userId,
-          taskId,
-          task,
-          targetAccountId!,
-          targetCalendarId!,
-          targetFeed!.id,
-          timeZone
-        );
-      } else {
-        // Same feed: update existing event
-        await updateExistingEvent(
-          userId,
-          taskId,
-          task,
-          targetAccountId!,
-          targetCalendarId!,
-          timeZone
-        );
-      }
-    } else if (!shouldExist && task.blockEventId) {
-      // Delete existing event
-      if (oldAccountId && oldCalendarId) {
-        await deleteEventFromFeed(userId, taskId, oldAccountId, oldCalendarId, task.blockEventId);
-      } else {
-        // Old feed info missing; clear the task state
-        logger.warn(
-          `Cannot delete event: old feed info missing`,
-          { taskId, blockEventId: task.blockEventId, blockFeedId: task.blockFeedId },
-          LOG_SOURCE
-        );
-        await prisma.task.update({
-          where: { id: taskId },
-          data: {
-            blockEventId: null,
-            blockFeedId: null,
-            blockDirty: false,
-          },
-        });
-      }
-    }
-  } catch (error) {
-    logger.error(
-      `Error in pushTaskBlock`,
-      {
-        taskId,
-        userId,
-        error: error instanceof Error ? error.message : String(error),
-      },
-      LOG_SOURCE
-    );
-  }
-}
-
-/**
- * Creates a new calendar event for a task.
- */
-async function createNewEvent(
+async function loadGoogleFeed(
   userId: string,
-  taskId: string,
-  task: { title: string; scheduledStart: Date | null; scheduledEnd: Date | null },
-  accountId: string,
-  calendarId: string,
   feedId: string,
-  timeZone?: string
-) {
+  cache?: FeedCache
+): Promise<GoogleFeed | null> {
+  if (cache?.has(feedId)) return cache.get(feedId) ?? null;
+  const feed = await prisma.calendarFeed.findFirst({
+    where: { id: feedId, userId, type: "GOOGLE" },
+    select: { id: true, type: true, url: true, accountId: true },
+  });
+  cache?.set(feedId, feed);
+  return feed;
+}
+
+async function markBlockDirty(blockId: string, dirty: boolean) {
   try {
-    logger.debug(
-      `Creating calendar event for task`,
+    await prisma.scheduledBlock.update({
+      where: { id: blockId },
+      data: { pushDirty: dirty },
+    });
+  } catch (error) {
+    logger.warn(
+      "Could not update pushed block dirty state",
       {
-        taskId,
-        taskTitle: task.title,
-        start: task.scheduledStart?.toISOString() || null,
-        end: task.scheduledEnd?.toISOString() || null,
+        blockId,
+        error: error instanceof Error ? error.message : String(error),
       },
       LOG_SOURCE
     );
+  }
+}
 
-    const event = await createGoogleEvent(accountId, userId, calendarId, {
-      title: task.title,
-      description: "Scheduled by Momentum",
-      start: task.scheduledStart!,
-      end: task.scheduledEnd!,
-      timeZone,
+async function clearPushedBlock(
+  blockId: string,
+  dirty = false,
+  externalEventId: string | null = null,
+  externalFeedId: string | null = null
+) {
+  try {
+    await prisma.scheduledBlock.update({
+      where: { id: blockId },
+      data: { externalEventId, externalFeedId, pushDirty: dirty },
     });
+  } catch (error) {
+    logger.warn(
+      "Could not update pushed block state",
+      {
+        blockId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      LOG_SOURCE
+    );
+  }
+}
 
-    if (event.id) {
-      await prisma.task.update({
-        where: { id: taskId },
-        data: {
-          blockEventId: event.id,
-          blockFeedId: feedId,
-          blockDirty: false,
-        },
+/**
+ * Deletes one pushed Google event. Missing remote events are treated as already
+ * deleted; other API failures are logged without throwing so reconciliation can
+ * continue with the remaining chunks.
+ */
+async function deletePushedEvent(
+  userId: string,
+  externalEventId: string,
+  externalFeedId: string,
+  cache?: FeedCache
+): Promise<boolean> {
+  const feed = await loadGoogleFeed(userId, externalFeedId, cache);
+  if (!feed?.accountId || !feed.url) {
+    logger.warn(
+      "Cannot delete pushed task block because its feed is unavailable",
+      { externalEventId, externalFeedId, userId },
+      LOG_SOURCE
+    );
+    return false;
+  }
+
+  try {
+    await deleteGoogleEvent(
+      feed.accountId,
+      userId,
+      feed.url,
+      externalEventId,
+      "single"
+    );
+    await prisma.calendarEvent.deleteMany({
+      where: { externalEventId, feedId: externalFeedId },
+    });
+    return true;
+  } catch (error) {
+    if (isGoogleEventNotFound(error)) {
+      await prisma.calendarEvent.deleteMany({
+        where: { externalEventId, feedId: externalFeedId },
       });
-
-      logger.info(
-        `Created calendar event for task`,
-        { taskId, eventId: event.id, userId },
-        LOG_SOURCE
-      );
+      return true;
     }
+    logger.error(
+      "Failed to delete pushed task block",
+      {
+        externalEventId,
+        externalFeedId,
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      LOG_SOURCE
+    );
+    return false;
+  }
+}
+
+/** Deletes pushed events for block rows that are about to disappear. */
+export async function deletePushedBlockEvents(
+  userId: string,
+  blocks: readonly OrphanedPushBlock[]
+) {
+  const cache: FeedCache = new Map();
+  for (const block of blocks) {
+    if (block.externalEventId && block.externalFeedId) {
+      try {
+        await deletePushedEvent(
+          userId,
+          block.externalEventId,
+          block.externalFeedId,
+          cache
+        );
+      } catch (error) {
+        logger.error(
+          "Failed to clean up pushed task block",
+          {
+            externalEventId: block.externalEventId,
+            externalFeedId: block.externalFeedId,
+            userId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          LOG_SOURCE
+        );
+      }
+    }
+  }
+}
+
+function blockEventPayload(
+  task: PushTask,
+  block: PushBlock,
+  timeZone?: string
+) {
+  return {
+    title: task.title,
+    description: "Scheduled by Momentum",
+    start: block.start,
+    end: block.end,
+    timeZone,
+  };
+}
+
+async function createBlockEvent(
+  userId: string,
+  task: PushTask,
+  block: PushBlock,
+  feed: GoogleFeed,
+  timeZone?: string
+) {
+  try {
+    const event = await createGoogleEvent(
+      feed.accountId!,
+      userId,
+      feed.url!,
+      blockEventPayload(task, block, timeZone)
+    );
+    if (!event.id) throw new Error("Google did not return an event id");
+    await clearPushedBlock(block.id, false, event.id, feed.id);
   } catch (error) {
     logger.error(
-      `Failed to create calendar event`,
+      "Failed to create pushed task block",
       {
-        taskId,
-        error: error instanceof Error ? error.message : String(error),
+        taskId: task.id,
+        blockId: block.id,
         userId,
+        error: error instanceof Error ? error.message : String(error),
       },
       LOG_SOURCE
     );
-
-    await prisma.task.update({
-      where: { id: taskId },
-      data: { blockDirty: true },
-    });
+    await markBlockDirty(block.id, true);
   }
 }
 
-/**
- * Updates an existing calendar event for a task.
- * On 404/410: clears blockEventId and sets blockDirty (next push will recreate).
- */
-async function updateExistingEvent(
+async function updateBlockEvent(
   userId: string,
-  taskId: string,
-  task: { title: string; blockEventId: string | null; scheduledStart: Date | null; scheduledEnd: Date | null },
-  accountId: string,
-  calendarId: string,
+  task: PushTask,
+  block: PushBlock,
+  feed: GoogleFeed,
   timeZone?: string
 ) {
   try {
-    logger.debug(
-      `Updating calendar event for task`,
+    await updateGoogleEvent(
+      feed.accountId!,
+      userId,
+      feed.url!,
+      block.externalEventId!,
       {
-        taskId,
-        eventId: task.blockEventId || null,
-        taskTitle: task.title,
-        start: task.scheduledStart?.toISOString() || null,
-        end: task.scheduledEnd?.toISOString() || null,
+        ...blockEventPayload(task, block, timeZone),
+        mode: "single",
+      }
+    );
+    await markBlockDirty(block.id, false);
+  } catch (error) {
+    if (isGoogleEventNotFound(error)) {
+      await clearPushedBlock(block.id, true);
+      await createBlockEvent(userId, task, block, feed, timeZone);
+      return;
+    }
+    logger.error(
+      "Failed to update pushed task block",
+      {
+        taskId: task.id,
+        blockId: block.id,
+        eventId: block.externalEventId,
+        userId,
+        error: error instanceof Error ? error.message : String(error),
       },
       LOG_SOURCE
     );
-
-    await updateGoogleEvent(accountId, userId, calendarId, task.blockEventId!, {
-      title: task.title,
-      description: "Scheduled by Momentum",
-      start: task.scheduledStart || undefined,
-      end: task.scheduledEnd || undefined,
-      mode: "single",
-      timeZone,
-    });
-
-    await prisma.task.update({
-      where: { id: taskId },
-      data: { blockDirty: false },
-    });
-
-    logger.info(
-      `Updated calendar event for task`,
-      { taskId, eventId: task.blockEventId, userId },
-      LOG_SOURCE
-    );
-  } catch (error) {
-    // On 404/410: event was manually deleted in Google Calendar
-    if (isGoogleEventNotFound(error)) {
-      logger.info(
-        `Event manually deleted in Google Calendar; will recreate on next push`,
-        { taskId, eventId: task.blockEventId },
-        LOG_SOURCE
-      );
-      // Clear event ID and set dirty so next push recreates it
-      await prisma.task.update({
-        where: { id: taskId },
-        data: {
-          blockEventId: null,
-          blockDirty: true,
-        },
-      });
-    } else {
-      logger.error(
-        `Failed to update calendar event`,
-        {
-          taskId,
-          eventId: task.blockEventId,
-          error: error instanceof Error ? error.message : String(error),
-          userId,
-        },
-        LOG_SOURCE
-      );
-
-      await prisma.task.update({
-        where: { id: taskId },
-        data: { blockDirty: true },
-      });
-    }
+    await markBlockDirty(block.id, true);
   }
 }
 
-/**
- * Deletes a calendar event from a specific feed.
- * On 404/410: treats as success (event already gone).
- */
-async function deleteEventFromFeed(
+async function reconcileTask(
   userId: string,
-  taskId: string,
-  accountId: string | null,
-  calendarId: string | null,
-  blockEventId: string
+  task: PushTask,
+  settings: NonNullable<PushSettings>,
+  targetFeed: GoogleFeed | null,
+  timeZone: string | undefined,
+  forceUpdate: boolean,
+  cache: FeedCache
 ) {
-  // If feed info is missing, treat as success (can't delete, so clear local state)
-  if (!accountId || !calendarId) {
-    logger.debug(
-      `Feed info missing for delete; clearing local event state`,
-      { taskId, blockEventId },
+  const blocks = [...task.scheduledBlocks].sort(
+    (a, b) => a.start.getTime() - b.start.getTime()
+  );
+  const shouldExist =
+    settings.pushTasksToCalendar &&
+    Boolean(settings.pushTasksFeedId) &&
+    blocks.length > 0 &&
+    task.status !== "completed";
+
+  // The pre-chunk implementation stored one task-level event. Remove that
+  // projection once; chunk rows below are the authoritative state now.
+  let legacyDeleted = true;
+  if (task.blockEventId && task.blockFeedId) {
+    legacyDeleted = await deletePushedEvent(
+      userId,
+      task.blockEventId,
+      task.blockFeedId,
+      cache
+    );
+  }
+  if (task.blockEventId || task.blockFeedId || task.blockDirty) {
+    await prisma.task.update({
+      where: { id: task.id },
+      data: legacyDeleted
+        ? { blockEventId: null, blockFeedId: null, blockDirty: false }
+        : { blockDirty: true },
+    });
+  }
+
+  if (!shouldExist) {
+    for (const block of blocks) {
+      let deleted = true;
+      if (block.externalEventId && block.externalFeedId) {
+        deleted = await deletePushedEvent(
+          userId,
+          block.externalEventId,
+          block.externalFeedId,
+          cache
+        );
+      }
+      if (!deleted) {
+        await markBlockDirty(block.id, true);
+      } else if (
+        block.externalEventId ||
+        block.externalFeedId ||
+        block.pushDirty
+      ) {
+        await clearPushedBlock(block.id);
+      }
+    }
+    return;
+  }
+
+  if (!targetFeed?.accountId || !targetFeed.url) {
+    logger.warn(
+      "Target Google calendar feed is unavailable for task block push",
+      { userId, feedId: settings.pushTasksFeedId },
       LOG_SOURCE
     );
-    await prisma.task.update({
-      where: { id: taskId },
-      data: {
-        blockEventId: null,
-        blockFeedId: null,
-        blockDirty: false,
-      },
+    await prisma.scheduledBlock.updateMany({
+      where: { taskId: task.id },
+      data: { pushDirty: true },
     });
     return;
   }
 
-  try {
-    logger.debug(
-      `Deleting calendar event for task`,
-      { taskId, eventId: blockEventId },
-      LOG_SOURCE
-    );
-
-    await deleteGoogleEvent(accountId, userId, calendarId, blockEventId, "single");
-
-    await prisma.task.update({
-      where: { id: taskId },
-      data: {
-        blockEventId: null,
-        blockFeedId: null,
-        blockDirty: false,
-      },
-    });
-
-    logger.info(
-      `Deleted calendar event for task`,
-      { taskId, eventId: blockEventId, userId },
-      LOG_SOURCE
-    );
-  } catch (error) {
-    // On 404/410: event was already deleted, treat as success
-    if (isGoogleEventNotFound(error)) {
-      logger.debug(
-        `Event already deleted in Google Calendar; clearing local state`,
-        { taskId, eventId: blockEventId },
-        LOG_SOURCE
-      );
-      await prisma.task.update({
-        where: { id: taskId },
-        data: {
-          blockEventId: null,
-          blockFeedId: null,
-          blockDirty: false,
-        },
-      });
-    } else {
-      logger.error(
-        `Failed to delete calendar event`,
-        {
-          taskId,
-          eventId: blockEventId,
-          error: error instanceof Error ? error.message : String(error),
+  for (const block of blocks) {
+    if (block.externalEventId && block.externalFeedId) {
+      if (block.externalFeedId !== targetFeed.id) {
+        const deleted = await deletePushedEvent(
           userId,
-        },
-        LOG_SOURCE
-      );
-
-      await prisma.task.update({
-        where: { id: taskId },
-        data: { blockDirty: true },
-      });
+          block.externalEventId,
+          block.externalFeedId,
+          cache
+        );
+        if (!deleted) {
+          await markBlockDirty(block.id, true);
+          continue;
+        }
+        await clearPushedBlock(block.id, true);
+        await createBlockEvent(userId, task, block, targetFeed, timeZone);
+      } else if (forceUpdate || block.pushDirty) {
+        await updateBlockEvent(userId, task, block, targetFeed, timeZone);
+      }
+    } else {
+      await createBlockEvent(userId, task, block, targetFeed, timeZone);
     }
   }
 }
 
 /**
- * Fire-and-forget wrapper for pushing a task block.
- * Calls pushTaskBlock asynchronously without blocking the caller.
+ * Pushes a task's scheduled chunks to Google Calendar, creating, updating, or
+ * deleting one event per chunk so split tasks do not appear as one long block.
  */
+export async function pushTaskBlock(userId: string, taskId: string) {
+  try {
+    const [task, settings, userSettings] = await Promise.all([
+      prisma.task.findUnique({
+        where: { id: taskId, userId },
+        include: { scheduledBlocks: true },
+      }),
+      prisma.autoScheduleSettings.findUnique({ where: { userId } }),
+      prisma.userSettings.findUnique({ where: { userId } }),
+    ]);
+
+    if (!task || !settings) {
+      logger.warn(
+        "Task or auto-schedule settings not found for push",
+        { taskId, userId, taskFound: Boolean(task) },
+        LOG_SOURCE
+      );
+      return;
+    }
+
+    const cache: FeedCache = new Map();
+    const targetFeed = settings.pushTasksFeedId
+      ? await loadGoogleFeed(userId, settings.pushTasksFeedId, cache)
+      : null;
+    await reconcileTask(
+      userId,
+      task,
+      settings,
+      targetFeed,
+      userSettings?.timeZone,
+      true,
+      cache
+    );
+  } catch (error) {
+    logger.error(
+      "Error in pushTaskBlock",
+      {
+        taskId,
+        userId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      LOG_SOURCE
+    );
+  }
+}
+
+/** Fire-and-forget wrapper for pushing a task block. */
 export function schedulePushTaskBlock(userId: string, taskId: string): void {
   pushTaskBlock(userId, taskId).catch((error) => {
     logger.error(
-      `Unhandled error in schedulePushTaskBlock`,
+      "Unhandled error in schedulePushTaskBlock",
       {
         taskId,
         userId,
@@ -459,127 +449,75 @@ export function schedulePushTaskBlock(userId: string, taskId: string): void {
 }
 
 /**
- * Deletes a calendar event for a task that no longer exists in the database.
- * Call this AFTER deleting the task from Prisma if it had a blockEventId.
- * On 404/410: treats as success (event already gone).
+ * Deletes a calendar event for a deleted task. Kept for the legacy task-level
+ * event field used before chunks carried their own external event ids.
  */
 export async function deleteTaskBlockEvent(
   userId: string,
   blockEventId: string,
   feedId: string
 ) {
-  try {
-    logger.debug(
-      `Deleting orphaned calendar event`,
-      { blockEventId, feedId, userId },
-      LOG_SOURCE
-    );
-
-    const feed = await prisma.calendarFeed.findUnique({
-      where: { id: feedId },
-      include: { account: true },
-    });
-
-    if (!feed || !feed.account) {
-      logger.warn(
-        `Feed not found for orphaned event deletion`,
-        { feedId, userId },
-        LOG_SOURCE
-      );
-      return;
-    }
-
-    if (feed.type !== "GOOGLE" || !feed.url) {
-      logger.warn(
-        `Cannot delete event from non-GOOGLE feed`,
-        { feedId, feedType: feed.type, userId },
-        LOG_SOURCE
-      );
-      return;
-    }
-
-    await deleteGoogleEvent(feed.accountId!, userId, feed.url, blockEventId, "single");
-
-    logger.info(
-      `Deleted orphaned calendar event`,
-      { blockEventId, feedId, userId },
-      LOG_SOURCE
-    );
-  } catch (error) {
-    // On 404/410: event already deleted, treat as success
-    if (isGoogleEventNotFound(error)) {
-      logger.debug(
-        `Orphaned event already deleted in Google Calendar`,
-        { blockEventId, feedId, userId },
-        LOG_SOURCE
-      );
-    } else {
-      logger.error(
-        `Failed to delete orphaned calendar event`,
-        {
-          blockEventId,
-          feedId,
-          userId,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        LOG_SOURCE
-      );
-    }
-  }
+  await deletePushedEvent(userId, blockEventId, feedId);
 }
 
-/**
- * Removes all pushed task blocks for a user.
- * Called when push is disabled or when clearing a user's blocks.
- */
+/** Removes every pushed task chunk and legacy task-level event for a user. */
 export async function removeAllTaskBlocks(userId: string) {
   try {
-    logger.info(`Removing all task blocks for user`, { userId }, LOG_SOURCE);
-
-    // Find all tasks with pushed events
-    const tasksWithEvents = await prisma.task.findMany({
+    const tasks = await prisma.task.findMany({
       where: {
         userId,
-        blockEventId: { not: null },
+        OR: [
+          { blockEventId: { not: null } },
+          { scheduledBlocks: { some: { externalEventId: { not: null } } } },
+        ],
       },
+      include: { scheduledBlocks: true },
     });
+    const cache: FeedCache = new Map();
 
-    logger.debug(
-      `Found tasks with pushed events`,
-      { userId, count: tasksWithEvents.length },
-      LOG_SOURCE
-    );
-
-    // Delete each event and clear task state
-    for (const task of tasksWithEvents) {
-      if (task.blockFeedId) {
-        await deleteTaskBlockEvent(userId, task.blockEventId!, task.blockFeedId);
-      } else {
-        logger.warn(
-          `Task has event but no feed ID; clearing local state only`,
-          { taskId: task.id },
-          LOG_SOURCE
+    for (const task of tasks) {
+      let legacyDeleted = true;
+      if (task.blockEventId && task.blockFeedId) {
+        legacyDeleted = await deletePushedEvent(
+          userId,
+          task.blockEventId,
+          task.blockFeedId,
+          cache
         );
       }
-      // Always clear local block state so tasks never reference deleted events
+      for (const block of task.scheduledBlocks) {
+        let deleted = true;
+        if (block.externalEventId && block.externalFeedId) {
+          deleted = await deletePushedEvent(
+            userId,
+            block.externalEventId,
+            block.externalFeedId,
+            cache
+          );
+        }
+        if (block.externalEventId || block.externalFeedId || block.pushDirty) {
+          await prisma.scheduledBlock.update({
+            where: { id: block.id },
+            data: deleted
+              ? {
+                  externalEventId: null,
+                  externalFeedId: null,
+                  pushDirty: false,
+                }
+              : { pushDirty: true },
+          });
+        }
+      }
       await prisma.task.update({
         where: { id: task.id },
-        data: {
-          blockEventId: null,
-          blockFeedId: null,
-          blockDirty: false,
-        },
+        data: legacyDeleted
+          ? { blockEventId: null, blockFeedId: null, blockDirty: false }
+          : { blockDirty: true },
       });
     }
-
-    logger.info(
-      `Completed removal of all task blocks`,
-      { userId, count: tasksWithEvents.length },
-      LOG_SOURCE
-    );
   } catch (error) {
     logger.error(
-      `Error in removeAllTaskBlocks`,
+      "Error in removeAllTaskBlocks",
       {
         userId,
         error: error instanceof Error ? error.message : String(error),
@@ -590,63 +528,58 @@ export async function removeAllTaskBlocks(userId: string) {
 }
 
 /**
- * Repushes all dirty blocks for a user and newly scheduled tasks without events.
- * Called after schedule-all completes to reconcile event state.
- * Covers: blockDirty=true (retries), newly scheduled (scheduledStart set but no event).
+ * Reconciles pushed chunks after a re-plan. Existing unchanged events are left
+ * alone; rows marked dirty by the scheduler are updated, rows without events
+ * are created, and rows removed by the re-plan are passed as orphans so their
+ * remote events can be deleted.
  */
-export async function repushDirtyBlocks(userId: string) {
+export async function repushDirtyBlocks(
+  userId: string,
+  orphanedBlocks: readonly OrphanedPushBlock[] = []
+) {
   try {
-    logger.info(`Starting repush of dirty blocks`, { userId }, LOG_SOURCE);
+    const [settings, userSettings] = await Promise.all([
+      prisma.autoScheduleSettings.findUnique({ where: { userId } }),
+      prisma.userSettings.findUnique({ where: { userId } }),
+    ]);
+    if (!settings) return;
 
-    // Find tasks that need pushing:
-    // 1. blockDirty=true (failed pushes, including failed deletes)
-    // 2. scheduledStart/End set, status not completed, but blockEventId null (new schedules)
+    if (!settings.pushTasksToCalendar) {
+      await removeAllTaskBlocks(userId);
+      await deletePushedBlockEvents(userId, orphanedBlocks);
+      return;
+    }
+
+    const cache: FeedCache = new Map();
+    const targetFeed = settings.pushTasksFeedId
+      ? await loadGoogleFeed(userId, settings.pushTasksFeedId, cache)
+      : null;
     const tasks = await prisma.task.findMany({
       where: {
         userId,
         OR: [
-          { blockDirty: true },
-          {
-            AND: [
-              { scheduledStart: { not: null } },
-              { scheduledEnd: { not: null } },
-              { blockEventId: null },
-              { status: { not: "completed" } },
-            ],
-          },
+          { blockEventId: { not: null } },
+          { scheduledBlocks: { some: {} } },
         ],
       },
+      include: { scheduledBlocks: true },
     });
 
-    logger.debug(
-      `Found tasks for repush`,
-      { userId, count: tasks.length },
-      LOG_SOURCE
-    );
-
-    // Check if push is enabled
-    const settings = await prisma.autoScheduleSettings.findUnique({
-      where: { userId },
-    });
-
-    if (!settings?.pushTasksToCalendar) {
-      logger.debug(`Push disabled, skipping repush`, { userId }, LOG_SOURCE);
-      return;
-    }
-
-    // Push each task sequentially
     for (const task of tasks) {
-      await pushTaskBlock(userId, task.id);
+      await reconcileTask(
+        userId,
+        task,
+        settings,
+        targetFeed,
+        userSettings?.timeZone,
+        false,
+        cache
+      );
     }
-
-    logger.info(
-      `Completed repush of dirty blocks`,
-      { userId, count: tasks.length },
-      LOG_SOURCE
-    );
+    await deletePushedBlockEvents(userId, orphanedBlocks);
   } catch (error) {
     logger.error(
-      `Error in repushDirtyBlocks`,
+      "Error in repushDirtyBlocks",
       {
         userId,
         error: error instanceof Error ? error.message : String(error),

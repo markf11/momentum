@@ -4,6 +4,7 @@ import { authenticateRequest } from "@/lib/auth/api-auth";
 import { newDate } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "FeedSyncAPI";
 
@@ -75,6 +76,7 @@ export async function POST(
       });
     });
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

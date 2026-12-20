@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { deletePushedBlockEvents } from "@/lib/task-block-push";
 
 import { TaskStatus } from "@/types/task";
 
@@ -30,6 +31,9 @@ export const prismaBackgroundStore: BackgroundStore = {
 
   async unlockTasks(taskIds) {
     if (!taskIds.length) return;
+    const removedBlocks = await prisma.scheduledBlock.findMany({
+      where: { taskId: { in: taskIds }, locked: true },
+    });
     await prisma.$transaction([
       prisma.scheduledBlock.deleteMany({
         where: { taskId: { in: taskIds }, locked: true },
@@ -39,6 +43,17 @@ export const prismaBackgroundStore: BackgroundStore = {
         data: { scheduleLocked: false },
       }),
     ]);
+    const blocksByUser = new Map<string, typeof removedBlocks>();
+    for (const block of removedBlocks) {
+      const blocks = blocksByUser.get(block.userId) ?? [];
+      blocks.push(block);
+      blocksByUser.set(block.userId, blocks);
+    }
+    await Promise.all(
+      [...blocksByUser].map(([userId, blocks]) =>
+        deletePushedBlockEvents(userId, blocks)
+      )
+    );
   },
 
   async findUsersNeedingReplan(now) {

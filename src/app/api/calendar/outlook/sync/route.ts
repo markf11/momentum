@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { getOutlookClient } from "@/lib/outlook-calendar";
 import { syncOutlookCalendar } from "@/lib/outlook-sync";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "OutlookCalendarSyncAPI";
 
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
       null
     );
 
+    requestReplan(userId);
     return NextResponse.json(feed);
   } catch (error) {
     logger.error(
@@ -193,6 +195,7 @@ export async function PUT(req: NextRequest) {
       LOG_SOURCE
     );
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

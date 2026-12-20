@@ -16,6 +16,7 @@ import {
 import { getOutlookClient } from "@/lib/outlook-calendar";
 import { syncOutlookCalendar } from "@/lib/outlook-sync";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "OutlookCalendarEventsAPI";
 
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
       throw new Error("Failed to find created event after sync");
     }
 
+    requestReplan(userId);
     return NextResponse.json(createdEvent);
   } catch (error) {
     logger.error(
@@ -181,6 +183,7 @@ export async function PUT(request: NextRequest) {
         externalEventId: outlookEvent.id,
       },
     });
+    requestReplan(userId);
     return NextResponse.json(record);
   } catch (error) {
     logger.error(
@@ -237,6 +240,7 @@ export async function DELETE(request: NextRequest) {
     // Delete from database using shared function
     await deleteCalendarEvent(validatedEvent.id, mode);
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

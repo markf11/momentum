@@ -122,6 +122,18 @@ function buildRecurrenceRule(freq: string, interval: number, byDay: string[]) {
   return rule;
 }
 
+function defaultCalendarId(
+  feeds: Array<{ id: string; type: string; enabled: boolean }>,
+  preferredId?: string
+): string {
+  return (
+    feeds.find((feed) => feed.id === preferredId && feed.enabled)?.id ||
+    feeds.find((feed) => feed.type === "LOCAL" && feed.enabled)?.id ||
+    feeds.find((feed) => feed.enabled)?.id ||
+    ""
+  );
+}
+
 export function EventModal({
   isOpen,
   onClose,
@@ -152,7 +164,7 @@ export function EventModal({
         : newDate(Date.now() + 3600000)
   );
   const [selectedFeedId, setSelectedFeedId] = useState<string>(
-    event?.feedId || calendar.defaultCalendarId || ""
+    event?.feedId || defaultCalendarId(feeds, calendar.defaultCalendarId)
   );
   const [isAllDay, setIsAllDay] = useState(event?.allDay || false);
   const [isRecurring, setIsRecurring] = useState(event?.isRecurring || false);
@@ -181,7 +193,9 @@ export function EventModal({
             ? newDate(defaultEndDate)
             : newDate(Date.now() + 3600000)
       );
-      setSelectedFeedId(event?.feedId || calendar.defaultCalendarId || "");
+      setSelectedFeedId(
+        event?.feedId || defaultCalendarId(feeds, calendar.defaultCalendarId)
+      );
       setIsAllDay(event?.allDay || false);
       setIsRecurring(event?.isRecurring || false);
       const { freq, interval, byDay } = parseRecurrenceRule(
@@ -400,7 +414,14 @@ export function EventModal({
                     .filter((feed) => feed.enabled)
                     .map((feed) => (
                       <SelectItem key={feed.id} value={feed.id}>
-                        {feed.name} {feed.type === "GOOGLE" ? "(Google)" : ""}
+                        {feed.name}
+                        {feed.type === "GOOGLE"
+                          ? " (Google)"
+                          : feed.type === "OUTLOOK"
+                            ? " (Outlook)"
+                            : feed.type === "CALDAV"
+                              ? " (CalDAV)"
+                              : " (Local)"}
                       </SelectItem>
                     ))}
                 </SelectContent>

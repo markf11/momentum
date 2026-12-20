@@ -90,7 +90,7 @@ interface CalendarStore extends CalendarState {
   addFeed: (
     name: string,
     url: string,
-    type: "GOOGLE" | "OUTLOOK" | "CALDAV",
+    type: "LOCAL" | "GOOGLE" | "OUTLOOK" | "CALDAV",
     color?: string
   ) => Promise<void>;
   removeFeed: (id: string) => Promise<void>;
@@ -425,6 +425,24 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
         throw new Error("Calendar not found");
       }
 
+      // Local events live only in Momentum's database.
+      if (feed.type === "LOCAL") {
+        const response = await fetch("/api/events", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newEvent),
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to add local event");
+        }
+
+        await get().loadFromDatabase();
+        const { triggerScheduleAllTasks } = useTaskStore.getState();
+        await triggerScheduleAllTasks();
+        return;
+      }
+
       // For Google Calendar feeds, use the Google Calendar API
       if (feed.type === "GOOGLE") {
         const response = await fetch("/api/calendar/google/events", {
@@ -505,6 +523,23 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
       if (!feed) return;
 
       // console.log("Updating event:", { id, updates, mode });
+      if (feed.type === "LOCAL") {
+        const response = await fetch(`/api/events/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updates),
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to update local event");
+        }
+
+        await get().loadFromDatabase();
+        const { triggerScheduleAllTasks } = useTaskStore.getState();
+        await triggerScheduleAllTasks();
+        return;
+      }
+
       // For Google Calendar feeds, use the Google Calendar API
       if (feed.type === "GOOGLE") {
         const response = await fetch(`/api/calendar/google/events`, {
@@ -696,7 +731,7 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   syncAllFeeds: async () => {
     const { feeds } = get();
     for (const feed of feeds) {
-      if (feed.enabled) {
+      if (feed.enabled && feed.type !== "LOCAL") {
         await get().syncFeed(feed.id);
       }
     }
@@ -780,6 +815,11 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
       // Get the feed to determine its type
       const feed = get().feeds.find((f) => f.id === feedId);
       if (!feed) throw new Error("Calendar not found");
+
+      if (feed.type === "LOCAL") {
+        await get().refreshEvents();
+        return;
+      }
 
       const endpoint =
         feed.type === "GOOGLE"
