@@ -5,6 +5,7 @@ import { CalDAVCalendarService } from "@/lib/caldav-calendar";
 import { newDate } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "CalDAVCalendarSyncAPI";
 
@@ -128,6 +129,7 @@ export async function PUT(req: NextRequest) {
       LOG_SOURCE
     );
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(
@@ -229,6 +231,7 @@ export async function POST(request: NextRequest) {
       // Don't return an error here, as we've already created the feed
     }
 
+    requestReplan(userId);
     return NextResponse.json(feed);
   } catch (error) {
     logger.error(

@@ -61,8 +61,7 @@ export async function createGoogleEvent(
   }
 ) {
   const calendar = await getGoogleCalendarClient(accountId, userId);
-  const timeZone =
-    event.timeZone || useSettingsStore.getState().user.timeZone;
+  const timeZone = event.timeZone || useSettingsStore.getState().user.timeZone;
 
   // Format recurrence rule for Google Calendar
   const recurrence =
@@ -115,11 +114,12 @@ export async function updateGoogleEvent(
     recurrenceRule?: string;
     mode?: "single" | "series";
     timeZone?: string;
-  }
+  },
+  // Test seam: lets callers inject a calendar client. Defaults to the real one.
+  getClient: typeof getGoogleCalendarClient = getGoogleCalendarClient
 ) {
-  const calendar = await getGoogleCalendarClient(accountId, userId);
-  const timeZone =
-    event.timeZone || useSettingsStore.getState().user.timeZone;
+  const calendar = await getClient(accountId, userId);
+  const timeZone = event.timeZone || useSettingsStore.getState().user.timeZone;
 
   try {
     // Get the event to check if it's part of a series
@@ -170,8 +170,12 @@ export async function updateGoogleEvent(
       return response.data;
     }
 
-    // For single instance updates
-    if (event.mode === "single") {
+    // For single instance updates. Plain events are not recurring series, so
+    // asking Google for their instances would fail before the direct update.
+    if (
+      event.mode === "single" &&
+      (existingEvent.data.recurringEventId || existingEvent.data.recurrence)
+    ) {
       const instances = await calendar.events.instances({
         calendarId,
         eventId: existingEvent.data.recurringEventId || eventId,

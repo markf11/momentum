@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 
 import { Calendar } from "@/components/calendar/Calendar";
 
+import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { prisma } from "@/lib/prisma";
 
 import {
@@ -23,13 +24,14 @@ export default async function HomePage() {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-
   const userId = token?.sub;
 
   let feeds: CalendarFeed[] = [];
   let events: CalendarEvent[] = [];
 
   if (userId) {
+    await ensureLocalCalendar(userId);
+
     // Fetch calendar feeds
     const dbFeeds = await prisma.calendarFeed.findMany({
       where: {
@@ -54,7 +56,7 @@ export default async function HomePage() {
       id: feed.id,
       name: feed.name,
       url: feed.url || undefined,
-      type: feed.type as "GOOGLE" | "OUTLOOK" | "CALDAV",
+      type: feed.type as "LOCAL" | "GOOGLE" | "OUTLOOK" | "CALDAV",
       color: feed.color || undefined,
       enabled: feed.enabled,
       createdAt: feed.createdAt,

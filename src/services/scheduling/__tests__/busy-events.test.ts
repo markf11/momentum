@@ -1,4 +1,8 @@
-import { BusyEventRow, toBusyEvents } from "../busy-events";
+import {
+  BusyEventRow,
+  toBusyEvents,
+  withoutPushedEventEchoes,
+} from "../busy-events";
 
 function row(overrides: Partial<BusyEventRow> = {}): BusyEventRow {
   return {
@@ -10,9 +14,26 @@ function row(overrides: Partial<BusyEventRow> = {}): BusyEventRow {
     isMaster: false,
     masterEventId: null,
     status: null,
+    allDay: false,
     ...overrides,
   };
 }
+
+describe("withoutPushedEventEchoes", () => {
+  it("removes synced copies of pushed task blocks only", () => {
+    const rows = [
+      { id: "echo", externalEventId: "pushed-event" },
+      { id: "meeting", externalEventId: "external-meeting" },
+      { id: "local", externalEventId: null },
+    ];
+
+    expect(
+      withoutPushedEventEchoes(rows, new Set(["pushed-event"])).map(
+        (event) => event.id
+      )
+    ).toEqual(["meeting", "local"]);
+  });
+});
 
 describe("toBusyEvents", () => {
   it("passes a local recurring event's rule to the engine", () => {
@@ -66,6 +87,10 @@ describe("toBusyEvents", () => {
         recurrenceRule: null,
       },
     ]);
+  });
+
+  it("does not block all-day events", () => {
+    expect(toBusyEvents([row({ allDay: true })])).toEqual([]);
   });
 
   it("expands a master whose instances were not stored", () => {

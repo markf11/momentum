@@ -13,6 +13,7 @@ import {
   scheduleTasks,
 } from "@/lib/scheduler";
 import { minutesBeforeDeadline } from "@/lib/scheduler/fit";
+import { repushDirtyBlocks } from "@/lib/task-block-push";
 
 import { ProjectStatus } from "@/types/project";
 import {
@@ -23,7 +24,7 @@ import {
   TimePreference,
 } from "@/types/task";
 
-import { toBusyEvents } from "./busy-events";
+import { toBusyEvents, withoutPushedEventEchoes } from "./busy-events";
 import { filterEventsBySelectedCalendars } from "./calendar-selection";
 
 const LOG_SOURCE = "TaskSchedulingService";
@@ -100,6 +101,18 @@ function aggregateStatus(results: TaskScheduleResult[]): ScheduleStatus {
   );
 }
 
+function scheduledBlockKey(block: {
+  taskId: string;
+  instanceStart?: Date | null;
+  chunkIndex: number;
+}): string {
+  return [
+    block.taskId,
+    block.instanceStart?.toISOString() ?? "single",
+    block.chunkIndex,
+  ].join(":");
+}
+
 /** Load once, plan once, and persist the complete plan in one transaction. */
 export async function scheduleAllTasksForUser(
   userId: string
@@ -126,16 +139,27 @@ export async function scheduleAllTasksForUser(
         }),
         prisma.scheduledBlock.findMany({ where: { userId } }),
         prisma.calendarEvent.findMany({
-          where: { feed: { userId, type: "LOCAL" } },
+          where: { feed: { userId, enabled: true } },
         }),
         prisma.calendarFeed.findMany({
           where: { userId },
           select: { id: true },
         }),
       ]);
+    // Pushed task blocks are projections of the plan, not independent busy time.
+    const pushedBlockEventIds = new Set(
+      [
+        ...tasks.map((task) => task.blockEventId),
+        ...existingBlocks.map((block) => block.externalEventId),
+      ].filter((eventId): eventId is string => Boolean(eventId))
+    );
+    const independentEvents = withoutPushedEventEchoes(
+      candidateEvents,
+      pushedBlockEventIds
+    );
     // "Calendars to consider": filtered here, before the engine sees them.
     const busyEvents = filterEventsBySelectedCalendars(
-      candidateEvents,
+      independentEvents,
       settings.selectedCalendars,
       feeds.map((feed) => feed.id)
     );
@@ -231,6 +255,45 @@ export async function scheduleAllTasksForUser(
       (block) => !block.locked || !preservedLockedTaskIds.has(block.taskId)
     );
 
+    // Re-planning replaces block rows, but pushed Google events must keep their
+    // identity so a moved chunk is updated rather than deleted and recreated.
+    const existingBlocksByKey = new Map(
+      existingBlocks.map((block) => [scheduledBlockKey(block), block])
+    );
+    const reusedPushKeys = new Set<string>();
+    const blockRowsToInsert = blocksToInsert.map((block) => {
+      const key = scheduledBlockKey(block);
+      const previous = existingBlocksByKey.get(key);
+      const hasPushedEvent = Boolean(previous?.externalEventId);
+      if (hasPushedEvent) reusedPushKeys.add(key);
+      const timingChanged =
+        previous?.start.getTime() !== block.start.getTime() ||
+        previous?.end.getTime() !== block.end.getTime();
+      return {
+        taskId: block.taskId,
+        userId,
+        start: block.start,
+        end: block.end,
+        chunkIndex: block.chunkIndex,
+        instanceStart: block.instanceStart,
+        locked: block.locked,
+        status: block.status,
+        externalEventId: previous?.externalEventId ?? null,
+        externalFeedId: previous?.externalFeedId ?? null,
+        pushDirty: hasPushedEvent
+          ? Boolean(previous?.pushDirty || timingChanged)
+          : false,
+      };
+    });
+    const survivesReplacement = (block: (typeof existingBlocks)[number]) =>
+      block.locked && preservedLockedTaskIds.has(block.taskId);
+    const orphanedPushBlocks = existingBlocks.filter(
+      (block) =>
+        block.externalEventId &&
+        !reusedPushKeys.has(scheduledBlockKey(block)) &&
+        !survivesReplacement(block)
+    );
+
     await prisma.$transaction(
       async (tx) => {
         await tx.scheduledBlock.deleteMany({
@@ -245,16 +308,7 @@ export async function scheduleAllTasksForUser(
         });
         if (blocksToInsert.length) {
           await tx.scheduledBlock.createMany({
-            data: blocksToInsert.map((block) => ({
-              taskId: block.taskId,
-              userId,
-              start: block.start,
-              end: block.end,
-              chunkIndex: block.chunkIndex,
-              instanceStart: block.instanceStart,
-              locked: block.locked,
-              status: block.status,
-            })),
+            data: blockRowsToInsert,
           });
         }
 
@@ -299,6 +353,17 @@ export async function scheduleAllTasksForUser(
       },
       { timeout: 15_000 }
     );
+
+    repushDirtyBlocks(userId, orphanedPushBlocks).catch((error) => {
+      logger.error(
+        "Failed to push task blocks after scheduling",
+        {
+          error: error instanceof Error ? error.message : String(error),
+          userId,
+        },
+        LOG_SOURCE
+      );
+    });
 
     const updatedTasks = await prisma.task.findMany({
       where: { userId },

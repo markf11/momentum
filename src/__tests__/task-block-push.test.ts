@@ -25,6 +25,13 @@ jest.mock("@/lib/prisma", () => ({
       findMany: jest.fn(),
       update: jest.fn(),
     },
+    scheduledBlock: {
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    calendarEvent: {
+      deleteMany: jest.fn(),
+    },
     autoScheduleSettings: {
       findUnique: jest.fn(),
     },
@@ -32,7 +39,7 @@ jest.mock("@/lib/prisma", () => ({
       findUnique: jest.fn(),
     },
     calendarFeed: {
-      findUnique: jest.fn(),
+      findFirst: jest.fn(),
     },
   },
 }));
@@ -52,9 +59,14 @@ const mockPrisma = prisma as unknown as {
     findMany: jest.Mock;
     update: jest.Mock;
   };
+  scheduledBlock: {
+    update: jest.Mock;
+    updateMany: jest.Mock;
+  };
+  calendarEvent: { deleteMany: jest.Mock };
   autoScheduleSettings: { findUnique: jest.Mock };
   userSettings: { findUnique: jest.Mock };
-  calendarFeed: { findUnique: jest.Mock };
+  calendarFeed: { findFirst: jest.Mock };
 };
 const mockCreate = createGoogleEvent as jest.Mock;
 const mockUpdate = updateGoogleEvent as jest.Mock;
@@ -70,17 +82,32 @@ function gaxios404(): GaxiosError {
   return err;
 }
 
-function baseTask(overrides: Record<string, unknown> = {}) {
+function block(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "block-1",
+    taskId: "task-1",
+    start: new Date("2026-06-12T14:00:00Z"),
+    end: new Date("2026-06-12T15:00:00Z"),
+    externalEventId: null,
+    externalFeedId: null,
+    pushDirty: false,
+    ...overrides,
+  };
+}
+
+function baseTask(
+  scheduledBlocks = [block()],
+  overrides: Record<string, unknown> = {}
+) {
   return {
     id: "task-1",
     userId: USER,
     title: "Write report",
     status: "todo",
-    scheduledStart: new Date("2026-06-12T14:00:00Z"),
-    scheduledEnd: new Date("2026-06-12T15:00:00Z"),
     blockEventId: null,
     blockFeedId: null,
     blockDirty: false,
+    scheduledBlocks,
     ...overrides,
   };
 }
@@ -100,58 +127,90 @@ function googleFeed(id = "feed-1", url = "gcal-id-1") {
     type: "GOOGLE",
     url,
     accountId: "acct-1",
-    account: { id: "acct-1" },
-    userId: USER,
   };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockPrisma.task.update.mockResolvedValue({});
+  mockPrisma.scheduledBlock.update.mockResolvedValue({});
+  mockPrisma.scheduledBlock.updateMany.mockResolvedValue({});
+  mockPrisma.calendarEvent.deleteMany.mockResolvedValue({});
   mockPrisma.userSettings.findUnique.mockResolvedValue({
     userId: USER,
     timeZone: "America/Chicago",
   });
+  mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
+  mockPrisma.calendarFeed.findFirst.mockResolvedValue(googleFeed());
 });
 
-describe("pushTaskBlock state transitions", () => {
-  test("creates event and stores blockEventId + blockFeedId when task is scheduled and push enabled", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(baseTask());
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockCreate.mockResolvedValue({ id: "evt-1" });
+describe("pushTaskBlock", () => {
+  test("creates one Google event per scheduled chunk", async () => {
+    const second = block({
+      id: "block-2",
+      start: new Date("2026-06-13T14:00:00Z"),
+      end: new Date("2026-06-13T15:30:00Z"),
+    });
+    mockPrisma.task.findUnique.mockResolvedValue(baseTask([block(), second]));
+    mockCreate
+      .mockResolvedValueOnce({ id: "evt-1" })
+      .mockResolvedValueOnce({ id: "evt-2" });
 
     await pushTaskBlock(USER, "task-1");
 
-    expect(mockCreate).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(mockCreate).toHaveBeenNthCalledWith(
+      1,
       "acct-1",
       USER,
       "gcal-id-1",
       expect.objectContaining({
-        title: "Write report",
+        start: new Date("2026-06-12T14:00:00Z"),
+        end: new Date("2026-06-12T15:00:00Z"),
         timeZone: "America/Chicago",
       })
     );
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenNthCalledWith(
+      2,
+      "acct-1",
+      USER,
+      "gcal-id-1",
       expect.objectContaining({
+        start: new Date("2026-06-13T14:00:00Z"),
+        end: new Date("2026-06-13T15:30:00Z"),
+      })
+    );
+    expect(mockPrisma.scheduledBlock.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "block-1" },
         data: expect.objectContaining({
-          blockEventId: "evt-1",
-          blockFeedId: "feed-1",
-          blockDirty: false,
+          externalEventId: "evt-1",
+          externalFeedId: "feed-1",
+          pushDirty: false,
         }),
       })
     );
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockPrisma.scheduledBlock.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "block-2" },
+        data: expect.objectContaining({
+          externalEventId: "evt-2",
+          externalFeedId: "feed-1",
+        }),
+      })
+    );
   });
 
-  test("updates existing event when task moves on the same feed", async () => {
+  test("updates a dirty chunk on the same feed", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({ blockEventId: "evt-1", blockFeedId: "feed-1" })
+      baseTask([
+        block({
+          externalEventId: "evt-1",
+          externalFeedId: "feed-1",
+          pushDirty: true,
+        }),
+      ])
     );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockUpdate.mockResolvedValue({});
 
     await pushTaskBlock(USER, "task-1");
 
@@ -160,78 +219,47 @@ describe("pushTaskBlock state transitions", () => {
       USER,
       "gcal-id-1",
       "evt-1",
-      expect.anything()
+      expect.objectContaining({ mode: "single" })
     );
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
   });
 
-  test("deletes event when task is completed", async () => {
+  test("recreates a chunk whose Google event was manually deleted", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({
-        status: "completed",
-        blockEventId: "evt-1",
-        blockFeedId: "feed-1",
-      })
-    );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockDelete.mockResolvedValue({});
-
-    await pushTaskBlock(USER, "task-1");
-
-    expect(mockDelete).toHaveBeenCalledWith(
-      "acct-1",
-      USER,
-      "gcal-id-1",
-      "evt-1",
-      "single"
-    );
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          blockEventId: null,
-          blockDirty: false,
+      baseTask([
+        block({
+          externalEventId: "evt-gone",
+          externalFeedId: "feed-1",
+          pushDirty: true,
         }),
-      })
+      ])
     );
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
-  test("deletes event when push is disabled but event exists", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({ blockEventId: "evt-1", blockFeedId: "feed-1" })
-    );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(
-      settings({ pushTasksToCalendar: false })
-    );
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockDelete.mockResolvedValue({});
+    mockUpdate.mockRejectedValue(gaxios404());
+    mockCreate.mockResolvedValue({ id: "evt-new" });
 
     await pushTaskBlock(USER, "task-1");
 
-    expect(mockDelete).toHaveBeenCalled();
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.scheduledBlock.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ externalEventId: "evt-new" }),
+      })
+    );
   });
 
-  test("feed switch: deletes from old feed and creates on new feed", async () => {
+  test("moves a chunk when the target feed changes", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({ blockEventId: "evt-1", blockFeedId: "feed-old" })
+      baseTask([
+        block({ externalEventId: "evt-old", externalFeedId: "feed-old" }),
+      ])
     );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(
-      settings({ pushTasksFeedId: "feed-new" })
-    );
-    mockPrisma.calendarFeed.findUnique.mockImplementation(
-      ({ where }: { where: { id: string } }) =>
-        Promise.resolve(
-          where.id === "feed-new"
-            ? googleFeed("feed-new", "gcal-new")
-            : googleFeed("feed-old", "gcal-old")
-        )
-    );
-    mockDelete.mockResolvedValue({});
-    mockCreate.mockResolvedValue({ id: "evt-2" });
+    mockPrisma.calendarFeed.findFirst.mockImplementation((query) => {
+      const id = (query as { where: { id: string } }).where.id;
+      return Promise.resolve(
+        id === "feed-1" ? googleFeed() : googleFeed("feed-old", "gcal-old")
+      );
+    });
 
     await pushTaskBlock(USER, "task-1");
 
@@ -239,172 +267,132 @@ describe("pushTaskBlock state transitions", () => {
       "acct-1",
       USER,
       "gcal-old",
-      "evt-1",
+      "evt-old",
       "single"
     );
-    expect(mockCreate).toHaveBeenCalledWith(
-      "acct-1",
-      USER,
-      "gcal-new",
-      expect.anything()
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  test("deletes chunk events when the task is completed", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(
+      baseTask(
+        [
+          block({ externalEventId: "evt-1", externalFeedId: "feed-1" }),
+          block({
+            id: "block-2",
+            externalEventId: "evt-2",
+            externalFeedId: "feed-1",
+          }),
+        ],
+        { status: "completed" }
+      )
     );
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
+
+    await pushTaskBlock(USER, "task-1");
+
+    expect(mockDelete).toHaveBeenCalledTimes(2);
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockPrisma.scheduledBlock.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          blockEventId: "evt-2",
-          blockFeedId: "feed-new",
+          externalEventId: null,
+          externalFeedId: null,
         }),
       })
     );
+  });
+
+  test("removes the legacy whole-task event before using chunk events", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(
+      baseTask([block()], {
+        blockEventId: "legacy-evt",
+        blockFeedId: "feed-1",
+        blockDirty: true,
+      })
+    );
+    mockCreate.mockResolvedValue({ id: "evt-1" });
+
+    await pushTaskBlock(USER, "task-1");
+
+    expect(mockDelete).toHaveBeenCalledWith(
+      "acct-1",
+      USER,
+      "gcal-id-1",
+      "legacy-evt",
+      "single"
+    );
+    expect(mockPrisma.task.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          blockEventId: null,
+          blockFeedId: null,
+          blockDirty: false,
+        },
+      })
+    );
+    expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("pushTaskBlock error handling", () => {
-  test("create failure marks task dirty without throwing", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(baseTask());
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockCreate.mockRejectedValue(new Error("rate limited"));
+describe("repushDirtyBlocks", () => {
+  test("does not rewrite unchanged clean chunks after a re-plan", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([
+      baseTask([block({ externalEventId: "evt-1", externalFeedId: "feed-1" })]),
+    ]);
 
-    await expect(pushTaskBlock(USER, "task-1")).resolves.toBeUndefined();
-
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ blockDirty: true }),
-      })
-    );
-  });
-
-  test("404 on update clears blockEventId and marks dirty so next push recreates", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({ blockEventId: "evt-gone", blockFeedId: "feed-1" })
-    );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockUpdate.mockRejectedValue(gaxios404());
-
-    await pushTaskBlock(USER, "task-1");
-
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          blockEventId: null,
-          blockDirty: true,
-        }),
-      })
-    );
-  });
-
-  test("404 on delete is treated as success and clears block state", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(
-      baseTask({
-        status: "completed",
-        blockEventId: "evt-gone",
-        blockFeedId: "feed-1",
-      })
-    );
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockDelete.mockRejectedValue(gaxios404());
-
-    await pushTaskBlock(USER, "task-1");
-
-    expect(mockPrisma.task.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          blockEventId: null,
-          blockDirty: false,
-        }),
-      })
-    );
-  });
-
-  test("non-GOOGLE feed is rejected without calling Google APIs", async () => {
-    mockPrisma.task.findUnique.mockResolvedValue(baseTask());
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue({
-      ...googleFeed(),
-      type: "OUTLOOK",
-    });
-
-    await pushTaskBlock(USER, "task-1");
+    await repushDirtyBlocks(USER);
 
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
   });
+
+  test("deletes orphaned chunk events removed by a re-plan", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([]);
+
+    await repushDirtyBlocks(USER, [
+      { externalEventId: "evt-orphan", externalFeedId: "feed-1" },
+    ]);
+
+    expect(mockDelete).toHaveBeenCalledWith(
+      "acct-1",
+      USER,
+      "gcal-id-1",
+      "evt-orphan",
+      "single"
+    );
+  });
 });
 
 describe("removeAllTaskBlocks", () => {
-  test("deletes every pushed event and clears block state on each task", async () => {
+  test("deletes legacy and chunk events and clears local state", async () => {
     mockPrisma.task.findMany.mockResolvedValue([
-      baseTask({ id: "t1", blockEventId: "e1", blockFeedId: "feed-1" }),
-      baseTask({ id: "t2", blockEventId: "e2", blockFeedId: "feed-1" }),
+      baseTask(
+        [block({ externalEventId: "evt-1", externalFeedId: "feed-1" })],
+        { blockEventId: "legacy-evt", blockFeedId: "feed-1" }
+      ),
     ]);
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockDelete.mockResolvedValue({});
 
     await removeAllTaskBlocks(USER);
 
     expect(mockDelete).toHaveBeenCalledTimes(2);
-    const clearCalls = mockPrisma.task.update.mock.calls.filter(
-      ([arg]) => arg.data.blockEventId === null
+    expect(mockPrisma.scheduledBlock.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          externalEventId: null,
+          externalFeedId: null,
+          pushDirty: false,
+        },
+      })
     );
-    expect(clearCalls).toHaveLength(2);
-  });
-
-  test("clears local state even when blockFeedId is missing", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([
-      baseTask({ id: "t1", blockEventId: "e1", blockFeedId: null }),
-    ]);
-
-    await removeAllTaskBlocks(USER);
-
-    expect(mockDelete).not.toHaveBeenCalled();
     expect(mockPrisma.task.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "t1" },
-        data: expect.objectContaining({ blockEventId: null }),
+        data: {
+          blockEventId: null,
+          blockFeedId: null,
+          blockDirty: false,
+        },
       })
     );
-  });
-});
-
-describe("repushDirtyBlocks", () => {
-  test("queries dirty tasks and newly scheduled tasks, skips processing when push disabled", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([]);
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(
-      settings({ pushTasksToCalendar: false })
-    );
-
-    await repushDirtyBlocks(USER);
-
-    expect(mockPrisma.task.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          userId: USER,
-          OR: expect.arrayContaining([{ blockDirty: true }]),
-        }),
-      })
-    );
-    // push disabled → no per-task processing
-    expect(mockPrisma.task.findUnique).not.toHaveBeenCalled();
-  });
-
-  test("pushes each found task when enabled", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([
-      baseTask({ id: "t1", blockDirty: true }),
-      baseTask({ id: "t2" }),
-    ]);
-    mockPrisma.autoScheduleSettings.findUnique.mockResolvedValue(settings());
-    mockPrisma.task.findUnique.mockResolvedValue(baseTask());
-    mockPrisma.calendarFeed.findUnique.mockResolvedValue(googleFeed());
-    mockCreate.mockResolvedValue({ id: "evt-x" });
-
-    await repushDirtyBlocks(USER);
-
-    // each task flows through pushTaskBlock → task.findUnique called per task
-    expect(mockPrisma.task.findUnique).toHaveBeenCalledTimes(2);
-    expect(mockCreate).toHaveBeenCalledTimes(2);
   });
 });

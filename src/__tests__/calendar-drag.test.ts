@@ -1,5 +1,6 @@
-import { computeDropUpdate, DragChange } from "@/lib/calendar-drag";
+import { DragChange, computeDropUpdate } from "@/lib/calendar-drag";
 import { getEventEditability } from "@/lib/calendar-drag";
+
 import { CalendarEvent, CalendarFeed } from "@/types/calendar";
 
 const googleFeed: CalendarFeed = {
@@ -207,6 +208,17 @@ describe("getEventEditability", () => {
       startEditable: true,
       durationEditable: true,
     });
+  });
+
+  it("makes events on local feeds editable", () => {
+    const localFeeds = [{ ...googleFeed, type: "LOCAL" as const }];
+    expect(getEventEditability(makeEvent(), localFeeds)).toEqual({
+      startEditable: true,
+      durationEditable: true,
+    });
+    expect(computeDropUpdate(makeChange(makeEvent()), localFeeds).kind).toBe(
+      "event"
+    );
   });
 
   it("locks all-day events", () => {

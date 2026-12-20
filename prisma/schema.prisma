@@ -300,9 +300,12 @@ model ScheduledBlock {
   end           DateTime
   chunkIndex    Int
   instanceStart DateTime?
-  locked        Boolean   @default(false)
-  status        String
-  createdAt     DateTime  @default(now())
+  locked          Boolean   @default(false)
+  status          String
+  externalEventId String?
+  externalFeedId  String?
+  pushDirty       Boolean   @default(false)
+  createdAt       DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([taskId])

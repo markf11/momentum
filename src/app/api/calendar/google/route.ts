@@ -9,6 +9,7 @@ import { createAllDayDate, newDate, newDateFromYMD } from "@/lib/date-utils";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { getGoogleCalendarClient } from "@/lib/google-calendar";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 import { TokenManager } from "@/lib/token-manager";
 
 const LOG_SOURCE = "GoogleCalendarAPI";
@@ -438,6 +439,7 @@ export async function POST(request: NextRequest) {
       }, {timeout: 30000});
     }
 
+    requestReplan(userId);
     return NextResponse.json(feed);
   } catch (error) {
     console.error("Failed to add calendar:", error);
@@ -609,6 +611,7 @@ export async function PUT(request: NextRequest) {
     }, {timeout: 30000});
 
     console.log("Successfully synced calendar:", feedId);
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
     console.error("Failed to sync Google calendar:", error);

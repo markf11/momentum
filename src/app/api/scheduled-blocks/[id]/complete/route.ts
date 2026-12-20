@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { logMinutes } from "@/lib/remaining-time";
 import { requestReplan } from "@/lib/replan-coordinator";
+import { deletePushedBlockEvents } from "@/lib/task-block-push";
 import { completionRequest } from "@/lib/task-time-log";
 
 import { TaskStatus } from "@/types/task";
@@ -48,6 +49,7 @@ export async function POST(
 
     if (completed) {
       await prisma.scheduledBlock.delete({ where: { id } });
+      await deletePushedBlockEvents(auth.userId, [block]);
       return updateTask(completionRequest(request, task.id), {
         params: Promise.resolve({ id: task.id }),
       });
@@ -76,6 +78,7 @@ export async function POST(
       });
     });
 
+    await deletePushedBlockEvents(auth.userId, [block]);
     requestReplan(auth.userId);
     return NextResponse.json(updated);
   } catch (error) {

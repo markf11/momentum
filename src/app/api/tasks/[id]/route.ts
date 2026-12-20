@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { remainingOf, resolveRemainingUpdate } from "@/lib/remaining-time";
 import { requestReplan } from "@/lib/replan-coordinator";
 import {
+  deletePushedBlockEvents,
   deleteTaskBlockEvent,
   schedulePushTaskBlock,
 } from "@/lib/task-block-push";
@@ -347,6 +348,9 @@ export async function PUT(
       // A manual move pins the whole task to the new slot (D7): replace any
       // engine-placed chunks with one locked block, so the next re-plan
       // keeps it here instead of restoring the old chunk times.
+      const replacedBlocks = await prisma.scheduledBlock.findMany({
+        where: { taskId: id, userId },
+      });
       await prisma.$transaction([
         prisma.scheduledBlock.deleteMany({ where: { taskId: id, userId } }),
         prisma.scheduledBlock.create({
@@ -361,6 +365,7 @@ export async function PUT(
           },
         }),
       ]);
+      await deletePushedBlockEvents(userId, replacedBlocks);
     } else if (updates.scheduleLocked !== undefined) {
       await prisma.scheduledBlock.updateMany({
         where: { taskId: id, userId },
@@ -409,6 +414,7 @@ export async function DELETE(
       },
       include: {
         project: true,
+        scheduledBlocks: true,
       },
     });
 
@@ -460,7 +466,10 @@ export async function DELETE(
       );
     }
 
-    // Delete the calendar event if it exists BEFORE deleting the task
+    // Delete pushed calendar chunks before cascading block rows away.
+    await deletePushedBlockEvents(userId, task.scheduledBlocks);
+
+    // Delete the legacy task-level calendar event if it exists BEFORE deleting the task
     if (task.blockEventId && task.blockFeedId) {
       await deleteTaskBlockEvent(userId, task.blockEventId, task.blockFeedId);
     }

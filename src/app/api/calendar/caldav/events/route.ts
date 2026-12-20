@@ -6,6 +6,7 @@ import { getEvent, validateEvent } from "@/lib/calendar-db";
 import { newDate } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "CalDAVEventsAPI";
 
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
       LOG_SOURCE
     );
 
+    requestReplan(userId);
     return NextResponse.json(createdEvent);
   } catch (error) {
     logger.error(
@@ -222,6 +224,7 @@ export async function PUT(request: NextRequest) {
       LOG_SOURCE
     );
 
+    requestReplan(userId);
     return NextResponse.json(updatedEvent);
   } catch (error) {
     logger.error(
@@ -327,6 +330,7 @@ export async function DELETE(request: NextRequest) {
       LOG_SOURCE
     );
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

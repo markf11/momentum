@@ -1,3 +1,4 @@
+import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
@@ -45,6 +46,8 @@ export async function migrateExistingData(adminUserId: string) {
         LOG_SOURCE
       );
     }
+
+    await ensureLocalCalendar(adminUserId);
 
     // Migrate ConnectedAccounts - now has a userId field
     const connectedAccounts = await prisma.connectedAccount.findMany({

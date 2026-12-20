@@ -17,6 +17,7 @@ import getGoogleEvent, {
 } from "@/lib/google-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "GoogleEventsAPI";
 
@@ -182,6 +183,7 @@ export async function POST(request: NextRequest) {
     // Create the event record(s) in our database
     const records = await writeEventToDatabase(feed.id, event, instances);
 
+    requestReplan(userId);
     return NextResponse.json(records);
   } catch (error) {
     logger.error(
@@ -268,6 +270,7 @@ export async function PUT(request: NextRequest) {
       instances
     );
 
+    requestReplan(userId);
     return NextResponse.json(records);
   } catch (error) {
     logger.error(
@@ -330,6 +333,7 @@ export async function DELETE(request: NextRequest) {
     // Delete from database using shared function
     await deleteCalendarEvent(validatedEvent.id, mode);
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error(

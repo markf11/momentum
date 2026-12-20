@@ -74,30 +74,38 @@ export function FeedManager() {
                   {feed.name}
                 </span>
                 {feed.type === "GOOGLE" && (
-                  <BsGoogle className="h-4 w-4 flex-shrink-0 text-muted-foreground" title={feed.url} />
+                  <BsGoogle
+                    className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                    title={feed.url}
+                  />
                 )}
                 {feed.type === "OUTLOOK" && (
-                  <BsMicrosoft className="h-4 w-4 flex-shrink-0 text-muted-foreground" title={feed.url} />
+                  <BsMicrosoft
+                    className="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                    title={feed.url}
+                  />
                 )}
               </div>
               <div className="flex items-center gap-1">
-                <button
-                  onClick={() => handleSyncFeed(feed.id)}
-                  disabled={syncingFeeds.has(feed.id)}
-                  className={cn(
-                    "rounded-full p-1.5 text-muted-foreground hover:text-foreground",
-                    "hover:bg-muted/50 focus:outline-none focus:ring-2",
-                    "focus:ring-ring focus:ring-offset-2 focus:ring-offset-background",
-                    "disabled:opacity-50"
-                  )}
-                >
-                  <BsArrowRepeat
+                {feed.type !== "LOCAL" && (
+                  <button
+                    onClick={() => handleSyncFeed(feed.id)}
+                    disabled={syncingFeeds.has(feed.id)}
                     className={cn(
-                      "h-3.5 w-3.5",
-                      syncingFeeds.has(feed.id) && "animate-spin"
+                      "rounded-full p-1.5 text-muted-foreground hover:text-foreground",
+                      "hover:bg-muted/50 focus:outline-none focus:ring-2",
+                      "focus:ring-ring focus:ring-offset-2 focus:ring-offset-background",
+                      "disabled:opacity-50"
                     )}
-                  />
-                </button>
+                  >
+                    <BsArrowRepeat
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        syncingFeeds.has(feed.id) && "animate-spin"
+                      )}
+                    />
+                  </button>
+                )}
                 <button
                   onClick={() => handleRemoveFeed(feed.id)}
                   className="rounded-full p-1.5 text-muted-foreground hover:bg-muted/50 hover:text-destructive focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"

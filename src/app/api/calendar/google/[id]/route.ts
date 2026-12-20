@@ -4,6 +4,7 @@ import { GaxiosError } from "gaxios";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "GoogleCalendarIdAPI";
 
@@ -52,6 +53,7 @@ export async function PATCH(
       },
     });
 
+    requestReplan(userId);
     return NextResponse.json(updatedFeed);
   } catch (error) {
     console.error("Failed to update Google calendar:", error);
@@ -98,6 +100,7 @@ export async function DELETE(
       where: { id, userId },
     });
 
+    requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Failed to delete Google calendar:", error);

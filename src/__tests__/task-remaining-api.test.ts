@@ -84,6 +84,7 @@ jest.mock("@/lib/user-timezone", () => ({
 }));
 jest.mock("@/lib/task-block-push", () => ({
   schedulePushTaskBlock: jest.fn(),
+  deletePushedBlockEvents: jest.fn(),
   deleteTaskBlockEvent: jest.fn(),
 }));
 jest.mock("@/lib/task-sync/task-change-tracker", () => ({

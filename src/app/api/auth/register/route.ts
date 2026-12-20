@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hash } from "bcrypt";
 
 import { isPublicSignupEnabled } from "@/lib/auth/public-signup";
+import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
@@ -77,6 +78,8 @@ export async function POST(req: NextRequest) {
         },
       },
     });
+
+    await ensureLocalCalendar(user.id);
 
     logger.info(
       "User registered successfully",

@@ -9,7 +9,7 @@ interface TaskDragProps {
   isAutoScheduled?: boolean;
 }
 
-const WRITABLE_FEED_TYPES = new Set(["GOOGLE", "OUTLOOK", "CALDAV"]);
+const WRITABLE_FEED_TYPES = new Set(["LOCAL", "GOOGLE", "OUTLOOK", "CALDAV"]);
 
 export interface DragChange {
   item: CalendarEvent;
@@ -83,8 +83,7 @@ export function computeDropUpdate(
   // previous duration in that case
   const oldDurationMs =
     oldStart && oldEnd ? oldEnd.getTime() - oldStart.getTime() : 0;
-  const newEnd =
-    change.newEnd ?? new Date(newStart.getTime() + oldDurationMs);
+  const newEnd = change.newEnd ?? new Date(newStart.getTime() + oldDurationMs);
 
   const props = item.extendedProps as TaskDragProps | undefined;
   if (props?.isTask) {
