@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { hash } from "bcrypt";
 
+import { getSingleUser } from "@/lib/auth/single-user";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { migrateExistingData } from "@/lib/setup-migration";
@@ -14,6 +15,8 @@ const LOG_SOURCE = "SetupAPI";
  */
 export async function POST(request: Request) {
   try {
+    await getSingleUser();
+
     // Check if any users already exist
     const userCount = await prisma.user.count();
 

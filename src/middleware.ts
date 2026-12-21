@@ -2,6 +2,8 @@ import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { isSingleUserModeEnabled } from "@/lib/auth/single-user-config";
+
 // List of public routes that don't require authentication
 const publicRoutes = [
   "/setup",
@@ -87,6 +89,13 @@ export async function middleware(request: NextRequest) {
   // Redirect /login to /auth/signin to prevent redirect loops
   if (pathname === "/login") {
     return NextResponse.redirect(new URL("/auth/signin", request.url));
+  }
+
+  if (isSingleUserModeEnabled()) {
+    if (["/", "/auth/signin", "/setup"].includes(pathname)) {
+      return NextResponse.redirect(new URL("/calendar", request.url));
+    }
+    return NextResponse.next();
   }
 
   // Special handling for the setup page to prevent loops with auth

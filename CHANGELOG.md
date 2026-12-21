@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added optional single-user mode (`MOMENTUM_SINGLE_USER=true`) for trusted local-only installs: login and first-run setup are bypassed, one existing or automatically created local user owns the data, and login-only UI is hidden
 - Added a default local "Momentum" calendar for every user so events can be created and edited without connecting an external calendar first
 - Import tasks from CalDAV servers (Baikal, Nextcloud, Fastmail, etc.): a connected CalDAV account's task collections (calendars that expose `VTODO`) can be mapped to a project and their tasks imported into FluidCalendar. Import is one-way for now - title, description, due/start dates, status, priority, and recurrence are read from the server, and an external-owned field cleared upstream (e.g. a completed task reopened) is cleared locally too so the import mirrors the server (#144)
 - Create a multi-day all-day event by dragging the mouse across multiple days on the all-day row, like Google Calendar; the New Event modal opens pre-filled as an all-day event spanning the selected days (#79)
@@ -68,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Removed the hardcoded fallback NextAuth secret; deployments must configure `NEXTAUTH_SECRET` instead of relying on a publicly visible default
 - Auto-scheduling now treats events on every enabled external calendar as busy time, ignores all-day events and Momentum's own pushed task-block copies, and re-plans after external calendar syncs, event edits, or calendar enable/delete changes
 - Pushed Google task blocks are now maintained as one event per scheduled chunk and reconciled after each re-plan instead of one event spanning the first chunk start to the last chunk end
 - Upgraded the runtime from Node.js 20 to Node.js 22 (LTS): updated `.nvmrc`, both Docker base images, bumped `@types/node` to v22, and added an `engines.node >=22.11.0` constraint to `package.json`

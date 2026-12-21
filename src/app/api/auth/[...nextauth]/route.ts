@@ -7,6 +7,8 @@ declare module "next-auth" {
     accessToken?: string;
     refreshToken?: string;
     expiresAt?: number;
+    provider?: string;
+    singleUser?: boolean;
     user?: {
       id?: string;
       name?: string;

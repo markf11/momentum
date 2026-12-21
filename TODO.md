@@ -1,3 +1,11 @@
+# Optional single-user no-login mode
+
+- [x] Add opt-in single-user configuration and local-user resolution/bootstrap
+- [x] Bypass page and API authentication only when single-user mode is enabled
+- [x] Provide a synthetic client session and hide login-only UI in single-user mode
+- [x] Document the security warning and configuration
+- [x] Add regression tests, update CHANGELOG.md, and run validation
+
 # Calendar loop Motion-parity fix
 
 - [x] Make local calendars usable end-to-end in the calendar UI and store

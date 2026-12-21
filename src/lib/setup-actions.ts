@@ -1,5 +1,6 @@
 "use server";
 
+import { getSingleUser } from "@/lib/auth/single-user";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
@@ -11,6 +12,7 @@ const LOG_SOURCE = "SetupActions";
  */
 export async function checkSetupStatus() {
   try {
+    await getSingleUser();
     const userCount = await prisma.user.count();
 
     logger.info("Checked if users exist", { userCount }, LOG_SOURCE);
