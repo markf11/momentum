@@ -1,12 +1,17 @@
 import { getToken } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 
+import { getSingleUser } from "@/lib/auth/single-user";
 import { logger } from "@/lib/logger";
 
 const LOG_SOURCE = "CheckAdminAPI";
 
 export async function GET(request: NextRequest) {
   try {
+    if (await getSingleUser()) {
+      return NextResponse.json({ isAdmin: true });
+    }
+
     const token = await getToken({
       req: request,
       secret: process.env.NEXTAUTH_SECRET,

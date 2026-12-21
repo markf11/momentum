@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { logger } from "@/lib/logger";
 
+import { getSingleUser } from "./single-user";
+
 const LOG_SOURCE = "APIAuth";
 
 /**
@@ -15,6 +17,11 @@ export async function authenticateRequest(
   request: NextRequest,
   logSource: string
 ) {
+  const singleUser = await getSingleUser();
+  if (singleUser) {
+    return { userId: singleUser.id };
+  }
+
   // Get the user token from the request
   const token = await getToken({
     req: request,
@@ -45,6 +52,9 @@ export async function requireAuth(
   req: NextRequest
 ): Promise<NextResponse | null> {
   try {
+    const singleUser = await getSingleUser();
+    if (singleUser) return null;
+
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
     if (!token) {
@@ -83,6 +93,9 @@ export async function requireAdmin(
   req: NextRequest
 ): Promise<NextResponse | null> {
   try {
+    const singleUser = await getSingleUser();
+    if (singleUser) return null;
+
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
     if (!token) {

@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 
 import { Calendar } from "@/components/calendar/Calendar";
 
+import { getSingleUser } from "@/lib/auth/single-user";
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { prisma } from "@/lib/prisma";
 
@@ -15,16 +16,20 @@ import {
 } from "@/types/calendar";
 
 export default async function HomePage() {
-  const cookieHeader = await cookies();
-  const req = new NextRequest(process.env.NEXTAUTH_URL as string, {
-    headers: { cookie: cookieHeader.toString() },
-  });
-  const token = await getToken({
-    req,
-    secret: process.env.NEXTAUTH_SECRET,
-  });
+  const singleUser = await getSingleUser();
+  let userId = singleUser?.id;
 
-  const userId = token?.sub;
+  if (!userId) {
+    const cookieHeader = await cookies();
+    const req = new NextRequest(process.env.NEXTAUTH_URL as string, {
+      headers: { cookie: cookieHeader.toString() },
+    });
+    const token = await getToken({
+      req,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+    userId = token?.sub;
+  }
 
   let feeds: CalendarFeed[] = [];
   let events: CalendarEvent[] = [];

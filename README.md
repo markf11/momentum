@@ -38,6 +38,12 @@ npm run dev
 
 Open http://localhost:3000 and complete the first-run setup to create your account.
 
+### Optional single-user mode
+
+For a trusted local-only install, set `MOMENTUM_SINGLE_USER=true` in `.env` to skip the login screen. Momentum reuses the first existing admin/user (or the user named by `MOMENTUM_SINGLE_USER_EMAIL`) and creates a local admin on first launch if the database is empty.
+
+Do not enable this on any instance reachable by other machines or the internet: anyone who can reach the app can read and change its calendars, tasks, settings, and connected-provider tokens. Login remains the default and is required for multi-user or network-exposed installs.
+
 ## Credits and licence
 
 Momentum is a fork of [FluidCalendar](https://github.com/dotnetfactory/fluid-calendar) by Emad Ibrahim, which provides the app shell, calendar UI and data model. FluidCalendar's code is used under the MIT licence; its notice is kept in [`LICENSE.FluidCalendar-MIT`](LICENSE.FluidCalendar-MIT) and its original README in [`docs/FLUIDCALENDAR-README.md`](docs/FLUIDCALENDAR-README.md).

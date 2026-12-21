@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { SignInForm } from "@/components/auth/SignInForm";
 
 import { getAuthOptions } from "@/lib/auth/auth-options";
+import { isSingleUserModeEnabled } from "@/lib/auth/single-user-config";
 
 export const metadata = {
   title: "Sign In | Momentum",
@@ -11,6 +12,10 @@ export const metadata = {
 };
 
 export default async function SignInPage() {
+  if (isSingleUserModeEnabled()) {
+    redirect("/calendar");
+  }
+
   // Check if user is already signed in
   const authOptions = await getAuthOptions();
   const session = await getServerSession(authOptions);

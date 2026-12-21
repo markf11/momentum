@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { Session } from "next-auth";
 
 import { getAuthOptions } from "@/lib/auth/auth-options";
+import { getSingleUser } from "@/lib/auth/single-user";
 import { logger } from "@/lib/logger";
 
 const LOG_SOURCE = "AdminCheck";
@@ -12,6 +13,10 @@ const LOG_SOURCE = "AdminCheck";
  */
 export async function isAdmin(): Promise<boolean> {
   try {
+    if (await getSingleUser()) {
+      return true;
+    }
+
     const authOptions = await getAuthOptions();
     const session = await getServerSession(authOptions);
 
