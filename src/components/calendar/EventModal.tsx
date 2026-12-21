@@ -167,6 +167,7 @@ export function EventModal({
     event?.feedId || defaultCalendarId(feeds, calendar.defaultCalendarId)
   );
   const [isAllDay, setIsAllDay] = useState(event?.allDay || false);
+  const [isBusy, setIsBusy] = useState(event?.transparency !== "transparent");
   const [isRecurring, setIsRecurring] = useState(event?.isRecurring || false);
   const [recurrenceFreq, setRecurrenceFreq] = useState("");
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
@@ -197,6 +198,7 @@ export function EventModal({
         event?.feedId || defaultCalendarId(feeds, calendar.defaultCalendarId)
       );
       setIsAllDay(event?.allDay || false);
+      setIsBusy(event?.transparency !== "transparent");
       setIsRecurring(event?.isRecurring || false);
       const { freq, interval, byDay } = parseRecurrenceRule(
         event?.recurrenceRule
@@ -246,6 +248,7 @@ export function EventModal({
         end: endDate,
         feedId: selectedFeedId,
         allDay: isAllDay,
+        transparency: isBusy ? "opaque" : "transparent",
         isRecurring,
         recurrenceRule: isRecurring
           ? buildRecurrenceRule(
@@ -495,6 +498,20 @@ export function EventModal({
               </Label>
             </div>
 
+            {feeds.find((feed) => feed.id === selectedFeedId)?.type ===
+              "LOCAL" && (
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="busy-event"
+                  checked={isBusy}
+                  onCheckedChange={(checked) => setIsBusy(checked as boolean)}
+                />
+                <Label htmlFor="busy-event" className="text-sm">
+                  Busy (block auto-scheduled tasks)
+                </Label>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label htmlFor="location">Location</Label>
               <Input
@@ -633,6 +650,7 @@ export function EventModal({
     setStartDate(newDate());
     setEndDate(newDate(Date.now() + 3600000));
     setIsAllDay(false);
+    setIsBusy(true);
     setIsRecurring(false);
     setRecurrenceFreq("");
     setRecurrenceInterval(1);

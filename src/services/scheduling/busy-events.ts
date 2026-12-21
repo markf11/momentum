@@ -1,5 +1,6 @@
 import type { CalendarEvent } from "@prisma/client";
 
+import { isTransparentEvent } from "@/lib/event-transparency";
 import type { BusyEvent } from "@/lib/scheduler";
 
 export type BusyEventRow = Pick<
@@ -12,6 +13,7 @@ export type BusyEventRow = Pick<
   | "isMaster"
   | "masterEventId"
   | "status"
+  | "transparency"
   | "allDay"
 >;
 
@@ -45,7 +47,8 @@ export function withoutPushedEventEchoes<
  *   — moved, cancelled and edited occurrences included — so the master is
  *   not expanded again.
  * - Cancelled rows never block. All-day rows describe the day rather than a
- *   busy interval, so they do not block either.
+ *   busy interval, so they do not block either. Free/transparent rows stay
+ *   visible on the calendar but are passed through as non-blocking time.
  */
 export function toBusyEvents(rows: readonly BusyEventRow[]): BusyEvent[] {
   const expandedMasters = new Set(
@@ -61,6 +64,7 @@ export function toBusyEvents(rows: readonly BusyEventRow[]): BusyEvent[] {
       start: row.start,
       end: row.end,
       recurrenceRule: series ? row.recurrenceRule : null,
+      ...(isTransparentEvent(row) ? { busy: false } : {}),
     });
   }
   return events;

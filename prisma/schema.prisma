@@ -148,6 +148,7 @@ model CalendarEvent {
   recurrenceRule  String?
   allDay          Boolean      @default(false)
   status          String?
+  transparency    String? // Provider-normalized free/busy value: opaque or transparent
   sequence        Int?
   created         DateTime?
   lastModified    DateTime?

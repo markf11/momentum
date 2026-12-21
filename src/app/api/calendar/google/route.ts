@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { createAllDayDate, newDate, newDateFromYMD } from "@/lib/date-utils";
+import { normalizeTransparency } from "@/lib/event-transparency";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { getGoogleCalendarClient } from "@/lib/google-calendar";
 import { prisma } from "@/lib/prisma";
@@ -328,6 +329,7 @@ export async function POST(request: NextRequest) {
             recurringEventId: masterEventData.recurringEventId,
             allDay: isAllDay,
             status: masterEventData.status,
+            transparency: normalizeTransparency(masterEventData.transparency),
             sequence: masterEventData.sequence,
             created: masterEventData.created
               ? newDate(masterEventData.created)
@@ -402,6 +404,7 @@ export async function POST(request: NextRequest) {
                 ),
             allDay: isAllDay,
             status: event.status,
+            transparency: normalizeTransparency(event.transparency),
             sequence: event.sequence,
             created: event.created ? newDate(event.created) : undefined,
             lastModified: event.updated ? newDate(event.updated) : undefined,
@@ -580,6 +583,7 @@ export async function PUT(request: NextRequest) {
             ),
             allDay: isAllDay,
             status: event.status,
+            transparency: normalizeTransparency(event.transparency),
             sequence: event.sequence,
             created: event.created ? newDate(event.created) : undefined,
             lastModified: event.updated ? newDate(event.updated) : undefined,

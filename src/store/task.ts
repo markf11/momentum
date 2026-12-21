@@ -553,23 +553,13 @@ export const useTaskStore = create<TaskState>()(
           if (!response.ok) throw new Error("Failed to schedule tasks");
           const updatedTasks = await response.json();
 
-          // Get current tasks from store
-          const currentTasks = get().tasks;
-
-          // Create a map of updated tasks by ID for efficient lookup
-          const updatedTasksMap = new Map(
-            updatedTasks.map((task: Task) => [task.id, task])
-          );
-
-          // Merge updated tasks with existing tasks
-          const mergedTasks = currentTasks.map((task) =>
-            updatedTasksMap.has(task.id) ? updatedTasksMap.get(task.id)! : task
-          ) as Task[];
-
+          // schedule-all returns the user's complete task list, including
+          // tasks whose auto-schedule toggle is off. Treat it as authoritative
+          // rather than merging into whatever subset the store currently has.
           const scheduledBlocks = await loadScheduledBlocks().catch(
             () => get().scheduledBlocks
           );
-          set({ tasks: mergedTasks, scheduledBlocks });
+          set({ tasks: updatedTasks as Task[], scheduledBlocks });
         } catch (error) {
           set({ error: error as Error });
           throw error;

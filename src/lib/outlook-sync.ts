@@ -2,6 +2,7 @@ import { Client } from "@microsoft/microsoft-graph-client";
 import type { Prisma } from "@prisma/client";
 
 import { convertToUTC, newDate, newDateFromYMD } from "@/lib/date-utils";
+import { normalizeTransparency } from "@/lib/event-transparency";
 import { logger } from "@/lib/logger";
 import { convertOutlookRecurrenceToRRule } from "@/lib/outlook-calendar";
 import { prisma } from "@/lib/prisma";
@@ -117,6 +118,7 @@ export function createBaseEventData(
     isMaster,
     allDay: event.isAllDay || false,
     status: event.showAs || "busy",
+    transparency: normalizeTransparency(event.showAs || "busy"),
     created: event.createdDateTime ? newDate(event.createdDateTime) : newDate(),
     lastModified: event.lastModifiedDateTime
       ? newDate(event.lastModifiedDateTime)

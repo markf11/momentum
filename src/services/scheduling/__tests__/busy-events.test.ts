@@ -14,6 +14,7 @@ function row(overrides: Partial<BusyEventRow> = {}): BusyEventRow {
     isMaster: false,
     masterEventId: null,
     status: null,
+    transparency: null,
     allDay: false,
     ...overrides,
   };
@@ -91,6 +92,22 @@ describe("toBusyEvents", () => {
 
   it("does not block all-day events", () => {
     expect(toBusyEvents([row({ allDay: true })])).toEqual([]);
+  });
+
+  it("marks transparent events as free time", () => {
+    expect(
+      toBusyEvents([row({ transparency: "transparent" })])[0].busy
+    ).toBe(false);
+  });
+
+  it("treats legacy Outlook free rows as free time", () => {
+    expect(toBusyEvents([row({ status: "free" })])[0].busy).toBe(false);
+  });
+
+  it("keeps opaque events busy", () => {
+    expect(toBusyEvents([row({ transparency: "opaque" })])[0].busy).toBe(
+      undefined
+    );
   });
 
   it("expands a master whose instances were not stored", () => {

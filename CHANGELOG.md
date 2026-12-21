@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added free/busy transparency for calendar events: Google, Outlook, and CalDAV sync now store whether an event is free, free events do not block auto-scheduling, and local events can be marked as busy or free in the event editor
 - Added optional single-user mode (`MOMENTUM_SINGLE_USER=true`) for trusted local-only installs: login and first-run setup are bypassed, one existing or automatically created local user owns the data, and login-only UI is hidden
 - Added a default local "Momentum" calendar for every user so events can be created and edited without connecting an external calendar first
 - Import tasks from CalDAV servers (Baikal, Nextcloud, Fastmail, etc.): a connected CalDAV account's task collections (calendars that expose `VTODO`) can be mapped to a project and their tasks imported into FluidCalendar. Import is one-way for now - title, description, due/start dates, status, priority, and recurrence are read from the server, and an external-owned field cleared upstream (e.g. a completed task reopened) is cleared locally too so the import mirrors the server (#144)
@@ -106,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed manual auto-scheduling leaving the Tasks list empty or incomplete when the store did not already contain every task; the complete schedule response is now treated as authoritative, including tasks whose auto-schedule toggle is off
 - Fixed updating plain non-recurring Google events through the recurring-instances API first, which could prevent pushed task blocks from being updated
 - Fixed the open calendar keeping stale scheduled task blocks after a calendar was enabled, disabled, or deleted until the page was manually reloaded
 - Fixed deleting a single occurrence of a recurring Google Calendar event removing the wrong instance: single-occurrence deletes re-queried Google for the "next upcoming" instance (`timeMin: now`, `maxResults: 1`) and deleted that, so deleting a past or non-next row could silently delete a different (often future) occurrence. Single-mode deletion now targets the clicked occurrence directly. Affects all calendar views and pushed task blocks (#199)

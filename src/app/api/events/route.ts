@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { newDate } from "@/lib/date-utils";
+import { normalizeTransparency } from "@/lib/event-transparency";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
       isRecurring,
       recurrenceRule,
       allDay,
+      transparency,
     } = await request.json();
 
     if (!feedId || !title || !start || !end) {
@@ -116,6 +118,10 @@ export async function POST(request: NextRequest) {
         isRecurring: isRecurring || false,
         recurrenceRule,
         allDay: allDay || false,
+        transparency:
+          transparency === undefined
+            ? undefined
+            : normalizeTransparency(transparency),
       },
     });
 
@@ -156,6 +162,7 @@ export async function PATCH(request: NextRequest) {
       isRecurring,
       recurrenceRule,
       allDay,
+      transparency,
     } = await request.json();
 
     if (!id) {
@@ -191,6 +198,10 @@ export async function PATCH(request: NextRequest) {
         isRecurring,
         recurrenceRule,
         allDay,
+        transparency:
+          transparency === undefined
+            ? undefined
+            : normalizeTransparency(transparency),
       },
     });
 

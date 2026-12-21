@@ -1371,6 +1371,7 @@ export class CalDAVCalendarService {
           recurrenceRule: event.recurrenceRule,
           allDay: event.allDay || false,
           status: event.status,
+          transparency: event.transparency,
           isMaster: true,
           masterEventId: null,
           recurringEventId: null,
@@ -1433,6 +1434,7 @@ export class CalDAVCalendarService {
           recurrenceRule: event.recurrenceRule, // Instance events don't have recurrence rules
           allDay: event.allDay || false,
           status: event.status,
+          transparency: event.transparency,
           isMaster: false,
           masterEventId,
           recurringEventId: event.recurringEventId,

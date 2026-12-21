@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { getEvent } from "@/lib/calendar-db";
+import { normalizeTransparency } from "@/lib/event-transparency";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -93,6 +94,9 @@ export async function PATCH(
     }
 
     const updates = await request.json();
+    if ("transparency" in updates) {
+      updates.transparency = normalizeTransparency(updates.transparency);
+    }
     const updated = await prisma.calendarEvent.update({
       where: { id },
       data: updates,
