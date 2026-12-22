@@ -19,6 +19,7 @@ import {
   ChangeType,
   TaskChangeTracker,
 } from "@/lib/task-sync/task-change-tracker";
+import { userOwnsWorkSchedule } from "@/lib/task-work-schedule";
 import { getUserTimeZone } from "@/lib/user-timezone";
 import { normalizeRecurrenceRule } from "@/lib/utils/normalize-recurrence-rules";
 
@@ -47,6 +48,7 @@ export async function GET(
       include: {
         tags: true,
         project: true,
+        workSchedule: true,
       },
     });
 
@@ -103,6 +105,9 @@ export async function PUT(
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { tagIds, project, projectId, userId: _, ...rawUpdates } = json;
+    // Nested relation writes are never accepted here; workScheduleId is
+    // validated as a user-owned scalar reference below.
+    delete rawUpdates.workSchedule;
 
     // Date-only due dates mean end of that day in the user's timezone.
     let updates: typeof rawUpdates;
@@ -116,6 +121,21 @@ export async function PUT(
         return new NextResponse(error.message, { status: 400 });
       }
       throw error;
+    }
+
+    if ("workScheduleId" in updates) {
+      if (
+        updates.workScheduleId !== null &&
+        typeof updates.workScheduleId !== "string"
+      ) {
+        return new NextResponse("Invalid work schedule", { status: 400 });
+      }
+      if (
+        typeof updates.workScheduleId === "string" &&
+        !(await userOwnsWorkSchedule(userId, updates.workScheduleId))
+      ) {
+        return new NextResponse("Work schedule not found", { status: 400 });
+      }
     }
 
     // D16e remaining time: a duration edit keeps the worked minutes, and a
@@ -295,6 +315,7 @@ export async function PUT(
       include: {
         tags: true,
         project: true,
+        workSchedule: true,
       },
     });
 

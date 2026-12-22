@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/store/project";
 import { useSettingsStore } from "@/store/settings";
 
+import { WorkSchedule } from "@/types/settings";
 import {
   EnergyLevel,
   NewTask,
@@ -107,6 +108,8 @@ export function TaskModal({
   const [duration, setDuration] = useState<string>("");
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | "">("");
   const [preferredTime, setPreferredTime] = useState<TimePreference | "">("");
+  const [workSchedules, setWorkSchedules] = useState<WorkSchedule[]>([]);
+  const [workScheduleId, setWorkScheduleId] = useState<string | null>(null);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState("#E5E7EB");
@@ -141,6 +144,7 @@ export function TaskModal({
     setDuration("30");
     setEnergyLevel("");
     setPreferredTime("");
+    setWorkScheduleId(null);
     setSelectedTagIds([]);
     setNewTagName("");
     setNewTagColor("#E5E7EB");
@@ -184,6 +188,7 @@ export function TaskModal({
       setDuration(task.duration?.toString() || "30");
       setEnergyLevel(task.energyLevel || "");
       setPreferredTime(task.preferredTime || "");
+      setWorkScheduleId(task.workScheduleId || null);
       setSelectedTagIds(task.tags.map((t) => t.id));
       setProjectId(task.projectId || null);
       setIsRecurring(task.isRecurring);
@@ -197,6 +202,22 @@ export function TaskModal({
       resetForm();
     }
   }, [task, isOpen, initialProjectId, resetForm, timeZone]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    fetch("/api/work-schedules")
+      .then((response) => (response.ok ? response.json() : []))
+      .then((schedules) => {
+        if (!cancelled) setWorkSchedules(schedules);
+      })
+      .catch(() => {
+        if (!cancelled) setWorkSchedules([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   // Focus title input when modal opens
   useEffect(() => {
@@ -226,6 +247,7 @@ export function TaskModal({
         hardDeadline: Boolean(dueDate) && hardDeadline,
         energyLevel: energyLevel || undefined,
         preferredTime: preferredTime || undefined,
+        workScheduleId,
         tagIds: selectedTagIds,
         projectId: projectId,
         isRecurring,
@@ -492,6 +514,33 @@ export function TaskModal({
 
             {isAutoScheduled && (
               <>
+                <div>
+                  <Label>Schedule</Label>
+                  <Select
+                    value={workScheduleId || "default"}
+                    onValueChange={(value) =>
+                      setWorkScheduleId(value === "default" ? null : value)
+                    }
+                  >
+                    <SelectTrigger data-testid="work-schedule-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">
+                        Default work hours
+                      </SelectItem>
+                      {workSchedules.map((schedule) => (
+                        <SelectItem key={schedule.id} value={schedule.id}>
+                          {schedule.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    Auto-scheduling uses only this weekly availability.
+                  </p>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <div>
                     <Label>Lock Schedule</Label>

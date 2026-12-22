@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     await replanNow(auth.userId);
     const tasks = await prisma.task.findMany({
       where: { userId: auth.userId },
-      include: { tags: true, project: true },
+      include: { tags: true, project: true, workSchedule: true },
     });
     return NextResponse.json(tasks);
   } catch (error) {

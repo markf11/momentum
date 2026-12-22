@@ -35,6 +35,8 @@ export interface SchedulerTask {
   scheduledStart?: Date | null;
   scheduledEnd?: Date | null;
   recurrenceRule?: string | null;
+  /** Optional named weekly availability; omitted uses the user default. */
+  workWeek?: WorkWeek | null;
   /** Existing immutable blocks for a locked task. */
   lockedBlocks?: readonly SchedulerBlock[];
 }

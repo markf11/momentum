@@ -16,7 +16,7 @@ Motion's core scheduler is a set of deterministic rules, yet it costs $29–49/m
 - **Rolling 31-day window.** A task with no room anywhere in it is flagged *can't fit*.
 - **Drag = lock.** A task you move by hand stays put; everything else re-plans around it.
 - **Re-plans on every change**, debounced, inside the app — no extra services.
-- Work hours per weekday, an optional break rule, one timezone per user (DST-safe), simple recurring tasks.
+- Work hours per weekday plus optional named schedules per task, an optional break rule, one timezone per user (DST-safe), simple recurring tasks.
 
 The full set of design decisions is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 

@@ -58,6 +58,16 @@ export interface DataSettings {
   retainDataFor: number; // days
 }
 
+export interface WorkSchedule {
+  id: string;
+  name: string;
+  /** JSON array of 7 entries, Sunday first, null or {start,end} in HH:mm. */
+  workHours: string;
+  userId: string;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
 export interface AutoScheduleSettings {
   workDays: string; // JSON string of numbers 0-6
   workHourStart: number; // 0-23

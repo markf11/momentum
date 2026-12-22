@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { parseWorkHours } from "@/lib/autoSchedule";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { remainingOf } from "@/lib/remaining-time";
@@ -38,7 +39,7 @@ const STATUS_SEVERITY: Record<ScheduleStatus, number> = {
 };
 
 type DbTask = Prisma.TaskGetPayload<{
-  include: { tags: true; project: true };
+  include: { tags: true; project: true; workSchedule: true };
 }>;
 type DbSettings = Prisma.AutoScheduleSettingsGetPayload<object>;
 
@@ -135,7 +136,7 @@ export async function scheduleAllTasksForUser(
         prisma.userSettings.findUnique({ where: { userId } }),
         prisma.task.findMany({
           where: { userId, status: { not: TaskStatus.COMPLETED } },
-          include: { tags: true, project: true },
+          include: { tags: true, project: true, workSchedule: true },
         }),
         prisma.scheduledBlock.findMany({ where: { userId } }),
         prisma.calendarEvent.findMany({
@@ -186,6 +187,9 @@ export async function scheduleAllTasksForUser(
       scheduledStart: task.scheduledStart,
       scheduledEnd: task.scheduledEnd,
       recurrenceRule: task.isRecurring ? task.recurrenceRule : null,
+      workWeek: task.workSchedule
+        ? (parseWorkHours(task.workSchedule.workHours) as WorkWeek)
+        : null,
       lockedBlocks: (blocksByTask.get(task.id) ?? []).map((block) => ({
         taskId: block.taskId,
         start: block.start,
@@ -367,7 +371,7 @@ export async function scheduleAllTasksForUser(
 
     const updatedTasks = await prisma.task.findMany({
       where: { userId },
-      include: { tags: true, project: true },
+      include: { tags: true, project: true, workSchedule: true },
     });
     logger.info(
       "Momentum scheduling completed",

@@ -831,11 +831,26 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
       end: block.end.getTime(),
     }))
   );
+  const customWorkWindows = new Map<string, Interval[]>();
+  const windowsFor = (task: SchedulerTask): Interval[] => {
+    if (!task.workWeek) return workWindows;
+    const key = JSON.stringify(task.workWeek);
+    const cached = customWorkWindows.get(key);
+    if (cached) return cached;
+    const windows = buildWorkWindows(
+      input.now,
+      input.timeZone,
+      horizonDays,
+      task.workWeek
+    );
+    customWorkWindows.set(key, windows);
+    return windows;
+  };
   for (const unit of unlockedUnits) {
     const minChunk = Math.max(1, unit.task.minChunkMinutes ?? minChunkDefault);
     const plan = planUnit(
       unit,
-      workWindows,
+      windowsFor(unit.task),
       occupied,
       horizonEndMs,
       minChunk,

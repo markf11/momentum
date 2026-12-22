@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added named weekly work schedules: reusable availability templates can be managed in Auto-Schedule settings and assigned per task, so personal, evening, weekend, or other tasks can use different working hours while unassigned tasks keep the default schedule
 - Added free/busy transparency for calendar events: Google, Outlook, and CalDAV sync now store whether an event is free, free events do not block auto-scheduling, and local events can be marked as busy or free in the event editor
 - Added optional single-user mode (`MOMENTUM_SINGLE_USER=true`) for trusted local-only installs: login and first-run setup are bypassed, one existing or automatically created local user owns the data, and login-only UI is hidden
 - Added a default local "Momentum" calendar for every user so events can be created and edited without connecting an external calendar first
