@@ -37,6 +37,11 @@ export interface SchedulerTask {
   recurrenceRule?: string | null;
   /** Optional named weekly availability; omitted uses the user default. */
   workWeek?: WorkWeek | null;
+  /**
+   * Incomplete non-recurring tasks that must finish before this task starts.
+   * Missing task ids are treated as already satisfied (completed/deleted).
+   */
+  dependsOnTaskIds?: readonly string[];
   /** Existing immutable blocks for a locked task. */
   lockedBlocks?: readonly SchedulerBlock[];
 }

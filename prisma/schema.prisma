@@ -252,6 +252,10 @@ model Task {
   blockFeedId  String? // Calendar feed ID where event is stored
   blockDirty   Boolean @default(false) // Push failed, needs retry
 
+  // Dependencies: rows in `dependencies` are this task's blockers.
+  dependencies TaskDependency[] @relation("TaskDependencies")
+  dependents   TaskDependency[] @relation("TaskDependents")
+
   // Organization
   tags Tag[]
 
@@ -307,6 +311,18 @@ model Task {
   @@index([externalListId])
   @@index([blockDirty, userId])
   @@index([blockFeedId])
+}
+
+model TaskDependency {
+  id          String @id @default(cuid())
+  taskId      String
+  task        Task   @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnId String
+  dependsOn   Task   @relation("TaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([taskId, dependsOnId])
+  @@index([dependsOnId])
 }
 
 model ScheduledBlock {

@@ -110,10 +110,13 @@ export function TaskModal({
   const [preferredTime, setPreferredTime] = useState<TimePreference | "">("");
   const [workSchedules, setWorkSchedules] = useState<WorkSchedule[]>([]);
   const [workScheduleId, setWorkScheduleId] = useState<string | null>(null);
+  const [availableTasks, setAvailableTasks] = useState<Task[]>([]);
+  const [dependsOnIds, setDependsOnIds] = useState<string[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState("#E5E7EB");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null | undefined>(
     initialProjectId || task?.projectId
   );
@@ -145,6 +148,7 @@ export function TaskModal({
     setEnergyLevel("");
     setPreferredTime("");
     setWorkScheduleId(null);
+    setDependsOnIds([]);
     setSelectedTagIds([]);
     setNewTagName("");
     setNewTagColor("#E5E7EB");
@@ -156,6 +160,7 @@ export function TaskModal({
     setPriority(null);
     setHardDeadline(false);
     setMinChunkMinutes("");
+    setSubmitError(null);
   }, [initialProjectId]);
 
   // Reset form when modal opens/closes
@@ -189,6 +194,9 @@ export function TaskModal({
       setEnergyLevel(task.energyLevel || "");
       setPreferredTime(task.preferredTime || "");
       setWorkScheduleId(task.workScheduleId || null);
+      setDependsOnIds(
+        task.dependencies?.map((dependency) => dependency.dependsOnId) ?? []
+      );
       setSelectedTagIds(task.tags.map((t) => t.id));
       setProjectId(task.projectId || null);
       setIsRecurring(task.isRecurring);
@@ -214,6 +222,14 @@ export function TaskModal({
       .catch(() => {
         if (!cancelled) setWorkSchedules([]);
       });
+    fetch("/api/tasks")
+      .then((response) => (response.ok ? response.json() : []))
+      .then((tasks) => {
+        if (!cancelled) setAvailableTasks(tasks);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableTasks([]);
+      });
     return () => {
       cancelled = true;
     };
@@ -233,6 +249,7 @@ export function TaskModal({
     if (!(durationMinutes > 0)) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await onSave({
         title: title.trim(),
@@ -248,6 +265,7 @@ export function TaskModal({
         energyLevel: energyLevel || undefined,
         preferredTime: preferredTime || undefined,
         workScheduleId,
+        dependsOnIds,
         tagIds: selectedTagIds,
         projectId: projectId,
         isRecurring,
@@ -261,6 +279,9 @@ export function TaskModal({
       onClose();
     } catch (error) {
       console.error("Error saving task:", error);
+      setSubmitError(
+        error instanceof Error ? error.message : "Unable to save task"
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -279,6 +300,13 @@ export function TaskModal({
       console.error("Error creating tag:", error);
     }
   };
+
+  const dependencyCandidates = availableTasks.filter(
+    (candidate) =>
+      candidate.id !== task?.id &&
+      !candidate.isRecurring &&
+      candidate.status !== TaskStatus.COMPLETED
+  );
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -541,6 +569,49 @@ export function TaskModal({
                   </p>
                 </div>
 
+                {!isRecurring && (
+                  <div>
+                    <Label>Blocked by</Label>
+                    <div className="mt-2 max-h-32 space-y-1 overflow-y-auto rounded-md border p-2">
+                      {dependencyCandidates.length ? (
+                        dependencyCandidates.map((candidate) => (
+                          <label
+                            key={candidate.id}
+                            className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"
+                          >
+                            <Checkbox
+                              checked={dependsOnIds.includes(candidate.id)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setDependsOnIds([
+                                    ...dependsOnIds,
+                                    candidate.id,
+                                  ]);
+                                } else {
+                                  setDependsOnIds(
+                                    dependsOnIds.filter(
+                                      (id) => id !== candidate.id
+                                    )
+                                  );
+                                }
+                              }}
+                            />
+                            <span className="truncate">{candidate.title}</span>
+                          </label>
+                        ))
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          No eligible non-recurring tasks
+                        </p>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Starts after the selected tasks finish. Recurring tasks
+                      cannot be dependencies yet.
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between">
                   <div>
                     <Label>Lock Schedule</Label>
@@ -662,6 +733,7 @@ export function TaskModal({
                 onCheckedChange={(checked) => {
                   setIsRecurring(checked as boolean);
                   if (checked) {
+                    setDependsOnIds([]);
                     if (!dueDate) {
                       setDueDate(dateKeyInTimeZone(newDate(), timeZone));
                     }
@@ -776,6 +848,12 @@ export function TaskModal({
               </div>
             )}
           </div>
+
+          {submitError && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {submitError}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 border-t pt-4">
             <Button type="button" variant="outline" onClick={onClose}>

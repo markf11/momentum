@@ -16,6 +16,11 @@ import {
 } from "@/lib/task-block-push";
 import { InvalidTaskDateError, resolveTaskDateFields } from "@/lib/task-dates";
 import {
+  parseDependsOnIds,
+  taskDependencyInclude,
+  validateTaskDependencies,
+} from "@/lib/task-dependencies";
+import {
   ChangeType,
   TaskChangeTracker,
 } from "@/lib/task-sync/task-change-tracker";
@@ -49,6 +54,7 @@ export async function GET(
         tags: true,
         project: true,
         workSchedule: true,
+        ...taskDependencyInclude,
       },
     });
 
@@ -92,6 +98,7 @@ export async function PUT(
       },
       include: {
         tags: true,
+        ...taskDependencyInclude,
       },
     });
 
@@ -103,11 +110,14 @@ export async function PUT(
     const json = await request.json();
     logger.info(`Update payload for task ${id}`, { payload: json }, LOG_SOURCE);
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { tagIds, project, projectId, userId: _, ...rawUpdates } = json;
-    // Nested relation writes are never accepted here; workScheduleId is
-    // validated as a user-owned scalar reference below.
+    const { tagIds, projectId, dependsOnIds, ...rawUpdates } = json;
+    // Nested relation writes are never accepted here; workScheduleId and
+    // dependsOnIds are validated as user-owned scalar references below.
+    delete rawUpdates.project;
+    delete rawUpdates.userId;
     delete rawUpdates.workSchedule;
+    delete rawUpdates.dependencies;
+    delete rawUpdates.dependents;
 
     // Date-only due dates mean end of that day in the user's timezone.
     let updates: typeof rawUpdates;
@@ -136,6 +146,30 @@ export async function PUT(
       ) {
         return new NextResponse("Work schedule not found", { status: 400 });
       }
+    }
+
+    const parsedDependsOnIds =
+      dependsOnIds === undefined ? null : parseDependsOnIds(dependsOnIds);
+    if (dependsOnIds !== undefined && parsedDependsOnIds === null) {
+      return new NextResponse("Invalid task dependencies", { status: 400 });
+    }
+    const effectiveDependsOnIds =
+      parsedDependsOnIds ??
+      (task.dependencies ?? []).map((dependency) => dependency.dependsOnId);
+    const prospectiveIsRecurring =
+      "isRecurring" in updates
+        ? Boolean(updates.isRecurring)
+        : updates.recurrenceRule
+          ? true
+          : task.isRecurring;
+    const dependencyError = await validateTaskDependencies({
+      userId,
+      taskId: id,
+      dependsOnIds: effectiveDependsOnIds,
+      dependentWillBeRecurring: prospectiveIsRecurring,
+    });
+    if (dependencyError) {
+      return new NextResponse(dependencyError, { status: 400 });
     }
 
     // D16e remaining time: a duration edit keeps the worked minutes, and a
@@ -291,32 +325,54 @@ export async function PUT(
     // Save the old task for change tracking
     const oldTask = { ...task };
 
-    const updatedTask = await prisma.task.update({
-      where: {
-        id: id,
-        // Ensure the task belongs to the current user
-        userId,
-      },
-      data: {
-        ...updates,
-        ...(tagIds && {
-          tags: {
-            set: [], // First disconnect all tags
-            connect: tagIds.map((id: string) => ({ id })), // Then connect new ones
-          },
-        }),
-        project:
-          projectId === null
-            ? { disconnect: true }
-            : projectId
-              ? { connect: { id: projectId } }
-              : undefined,
-      },
-      include: {
-        tags: true,
-        project: true,
-        workSchedule: true,
-      },
+    const updatedTask = await prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({
+        where: {
+          id: id,
+          // Ensure the task belongs to the current user
+          userId,
+        },
+        data: {
+          ...updates,
+          ...(tagIds && {
+            tags: {
+              set: [], // First disconnect all tags
+              connect: tagIds.map((id: string) => ({ id })), // Then connect new ones
+            },
+          }),
+          project:
+            projectId === null
+              ? { disconnect: true }
+              : projectId
+                ? { connect: { id: projectId } }
+                : undefined,
+        },
+        include: {
+          tags: true,
+          project: true,
+          workSchedule: true,
+          ...taskDependencyInclude,
+        },
+      });
+      if (parsedDependsOnIds === null) return updated;
+      await tx.taskDependency.deleteMany({ where: { taskId: id } });
+      if (parsedDependsOnIds.length) {
+        await tx.taskDependency.createMany({
+          data: parsedDependsOnIds.map((dependsOnId) => ({
+            taskId: id,
+            dependsOnId,
+          })),
+        });
+      }
+      return tx.task.findUniqueOrThrow({
+        where: { id },
+        include: {
+          tags: true,
+          project: true,
+          workSchedule: true,
+          ...taskDependencyInclude,
+        },
+      });
     });
 
     // Track the update for sync purposes if the task is in a mapped project

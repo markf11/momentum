@@ -10,6 +10,11 @@ import { requestReplan } from "@/lib/replan-coordinator";
 import { schedulePushTaskBlock } from "@/lib/task-block-push";
 import { InvalidTaskDateError, resolveTaskDateFields } from "@/lib/task-dates";
 import {
+  parseDependsOnIds,
+  taskDependencyInclude,
+  validateTaskDependencies,
+} from "@/lib/task-dependencies";
+import {
   ChangeType,
   TaskChangeTracker,
 } from "@/lib/task-sync/task-change-tracker";
@@ -80,6 +85,7 @@ export async function GET(request: NextRequest) {
         tags: true,
         project: true,
         workSchedule: true,
+        ...taskDependencyInclude,
       },
       orderBy: {
         createdAt: "desc",
@@ -109,10 +115,12 @@ export async function POST(request: NextRequest) {
     const userId = auth.userId;
 
     const json = await request.json();
-    const { tagIds, recurrenceRule, ...rawTaskData } = json;
-    // Nested relation writes are never accepted here; workScheduleId is
-    // validated as a user-owned scalar reference below.
+    const { tagIds, recurrenceRule, dependsOnIds, ...rawTaskData } = json;
+    // Nested relation writes are never accepted here; workScheduleId and
+    // dependsOnIds are validated as user-owned scalar references below.
     delete rawTaskData.workSchedule;
+    delete rawTaskData.dependencies;
+    delete rawTaskData.dependents;
 
     // Date-only due dates mean end of that day in the user's timezone.
     let taskData: typeof rawTaskData;
@@ -172,6 +180,20 @@ export async function POST(request: NextRequest) {
       taskData.workScheduleId = null;
     }
 
+    const parsedDependsOnIds =
+      dependsOnIds === undefined ? [] : parseDependsOnIds(dependsOnIds);
+    if (parsedDependsOnIds === null) {
+      return new NextResponse("Invalid task dependencies", { status: 400 });
+    }
+    const dependencyError = await validateTaskDependencies({
+      userId,
+      dependsOnIds: parsedDependsOnIds,
+      dependentWillBeRecurring: Boolean(standardizedRecurrenceRule),
+    });
+    if (dependencyError) {
+      return new NextResponse(dependencyError, { status: 400 });
+    }
+
     // Find the project's task mapping if it exists
     let mappingId = null;
     if (taskData.projectId) {
@@ -185,26 +207,40 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const task = await prisma.task.create({
-      data: {
-        ...taskData,
-        remainingMinutes:
-          taskData.remainingMinutes ?? taskData.duration ?? null,
-        // Associate the task with the current user
-        userId,
-        isRecurring: !!recurrenceRule,
-        recurrenceRule: standardizedRecurrenceRule,
-        ...(tagIds && {
-          tags: {
-            connect: tagIds.map((id: string) => ({ id })),
-          },
-        }),
-      },
-      include: {
-        tags: true,
-        project: true,
-        workSchedule: true,
-      },
+    const task = await prisma.$transaction(async (tx) => {
+      const created = await tx.task.create({
+        data: {
+          ...taskData,
+          remainingMinutes:
+            taskData.remainingMinutes ?? taskData.duration ?? null,
+          // Associate the task with the current user
+          userId,
+          isRecurring: !!recurrenceRule,
+          recurrenceRule: standardizedRecurrenceRule,
+          ...(tagIds && {
+            tags: {
+              connect: tagIds.map((id: string) => ({ id })),
+            },
+          }),
+        },
+      });
+      if (parsedDependsOnIds.length) {
+        await tx.taskDependency.createMany({
+          data: parsedDependsOnIds.map((dependsOnId) => ({
+            taskId: created.id,
+            dependsOnId,
+          })),
+        });
+      }
+      return tx.task.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          tags: true,
+          project: true,
+          workSchedule: true,
+          ...taskDependencyInclude,
+        },
+      });
     });
 
     // Track the creation for sync purposes if the task is in a mapped project

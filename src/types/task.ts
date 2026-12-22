@@ -35,6 +35,19 @@ export interface Tag {
   color?: string;
 }
 
+export interface TaskDependency {
+  id: string;
+  taskId: string;
+  dependsOnId: string;
+  createdAt?: Date;
+  dependsOn?: {
+    id: string;
+    title: string;
+    status: TaskStatus;
+    isRecurring: boolean;
+  } | null;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -50,6 +63,8 @@ export interface Task {
   preferredTime?: TimePreference | null;
   workScheduleId?: string | null;
   workSchedule?: WorkSchedule | null;
+  dependencies?: TaskDependency[];
+  dependents?: TaskDependency[];
   tags: Tag[];
   projectId?: string | null;
   project?: Project | null;
@@ -116,10 +131,13 @@ export interface NewTask
     | "updatedAt"
     | "tags"
     | "project"
+    | "dependencies"
+    | "dependents"
     | "dueDate"
     | "startDate"
   > {
   tagIds?: string[];
+  dependsOnIds?: string[];
   isAutoScheduled: boolean;
   scheduleLocked: boolean;
   dueDate?: TaskDateInput;
@@ -135,11 +153,14 @@ export interface UpdateTask
       | "updatedAt"
       | "tags"
       | "project"
+      | "dependencies"
+      | "dependents"
       | "dueDate"
       | "startDate"
     >
   > {
   tagIds?: string[];
+  dependsOnIds?: string[];
   dueDate?: TaskDateInput;
   startDate?: TaskDateInput;
 }
