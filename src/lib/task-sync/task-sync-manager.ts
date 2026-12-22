@@ -379,7 +379,7 @@ export class TaskSyncManager {
             mappedExternalTask
           );
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { tags, project, ...updateData } = mergedData;
+          const { tags, project, workSchedule, ...updateData } = mergedData;
 
           await prisma.task.update({
             where: { id: localTask.id },
@@ -1081,7 +1081,7 @@ export class TaskSyncManager {
 
       // Extract and remove nested objects that can't be used directly in the update
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { tags, project, ...updateData } = mergedData;
+      const { tags, project, workSchedule, ...updateData } = mergedData;
 
       // Update local task with the merged data
       await prisma.task.update({

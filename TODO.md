@@ -1,3 +1,11 @@
+# Named work schedules milestone
+
+- [x] Add named weekly schedule persistence, migration, and CRUD API routes
+- [x] Let tasks reference a named schedule and expose assignment in task create/update APIs
+- [x] Schedule each task inside its assigned weekly availability, falling back to default work hours
+- [x] Add schedule management to Auto-Schedule settings and assignment to the task editor
+- [x] Add regression tests, update CHANGELOG.md, and run validation
+
 # Free/busy calendar-awareness milestone
 
 - [x] Verify past scheduling and deadline-before-priority behavior are already correct by design

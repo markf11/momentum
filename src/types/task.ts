@@ -1,6 +1,7 @@
 import { ChangeType } from "@/lib/task-sync/task-change-tracker";
 
 import { Project } from "./project";
+import { WorkSchedule } from "./settings";
 
 export enum TaskStatus {
   TODO = "todo",
@@ -47,6 +48,8 @@ export interface Task {
   priority?: Priority | null;
   energyLevel?: EnergyLevel | null;
   preferredTime?: TimePreference | null;
+  workScheduleId?: string | null;
+  workSchedule?: WorkSchedule | null;
   tags: Tag[];
   projectId?: string | null;
   project?: Project | null;

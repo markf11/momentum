@@ -13,6 +13,7 @@ import {
   ChangeType,
   TaskChangeTracker,
 } from "@/lib/task-sync/task-change-tracker";
+import { userOwnsWorkSchedule } from "@/lib/task-work-schedule";
 import { getUserTimeZone } from "@/lib/user-timezone";
 import { normalizeRecurrenceRule } from "@/lib/utils/normalize-recurrence-rules";
 
@@ -78,6 +79,7 @@ export async function GET(request: NextRequest) {
       include: {
         tags: true,
         project: true,
+        workSchedule: true,
       },
       orderBy: {
         createdAt: "desc",
@@ -108,6 +110,9 @@ export async function POST(request: NextRequest) {
 
     const json = await request.json();
     const { tagIds, recurrenceRule, ...rawTaskData } = json;
+    // Nested relation writes are never accepted here; workScheduleId is
+    // validated as a user-owned scalar reference below.
+    delete rawTaskData.workSchedule;
 
     // Date-only due dates mean end of that day in the user's timezone.
     let taskData: typeof rawTaskData;
@@ -144,6 +149,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (
+      "workScheduleId" in taskData &&
+      taskData.workScheduleId !== null &&
+      taskData.workScheduleId !== undefined &&
+      typeof taskData.workScheduleId !== "string"
+    ) {
+      return new NextResponse("Invalid work schedule", { status: 400 });
+    }
+    if (
+      typeof taskData.workScheduleId === "string" &&
+      taskData.workScheduleId
+    ) {
+      const ownsSchedule = await userOwnsWorkSchedule(
+        userId,
+        taskData.workScheduleId
+      );
+      if (!ownsSchedule) {
+        return new NextResponse("Work schedule not found", { status: 400 });
+      }
+    } else if ("workScheduleId" in taskData) {
+      taskData.workScheduleId = null;
+    }
+
     // Find the project's task mapping if it exists
     let mappingId = null;
     if (taskData.projectId) {
@@ -175,6 +203,7 @@ export async function POST(request: NextRequest) {
       include: {
         tags: true,
         project: true,
+        workSchedule: true,
       },
     });
 

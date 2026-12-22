@@ -673,6 +673,52 @@ describe("scheduleTasks", () => {
     });
   });
 
+  describe("named work schedules", () => {
+    const EVENINGS: WorkWeek = Array.from({ length: 7 }, () => ({
+      start: "18:00",
+      end: "20:00",
+    }));
+
+    it("places an assigned task inside its custom weekly availability", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [task({ id: "evening", workWeek: EVENINGS })],
+        })
+      );
+
+      expect(result.blocks).toHaveLength(1);
+      expect(
+        formatInTimeZone(
+          result.blocks[0].start,
+          "America/New_York",
+          "yyyy-MM-dd HH:mm"
+        )
+      ).toBe("2027-03-08 18:00");
+      expect(
+        formatInTimeZone(result.blocks[0].end, "America/New_York", "HH:mm")
+      ).toBe("19:00");
+    });
+
+    it("keeps unassigned tasks on the default work week", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({ id: "default" }),
+            task({ id: "evening", workWeek: EVENINGS }),
+          ],
+        })
+      );
+
+      const times = Object.fromEntries(
+        result.blocks.map((block) => [
+          block.taskId,
+          formatInTimeZone(block.start, "America/New_York", "HH:mm"),
+        ])
+      );
+      expect(times).toEqual({ default: "09:00", evening: "18:00" });
+    });
+  });
+
   describe("break rule invariant", () => {
     const breakSettings = {
       workWeek: WEEKDAYS,

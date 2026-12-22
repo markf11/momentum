@@ -89,6 +89,7 @@ model User {
   integrationSettings  IntegrationSettings?
   dataSettings         DataSettings?
   tasks                Task[]
+  workSchedules        WorkSchedule[]
   scheduledBlocks      ScheduledBlock[]
   projects             Project[]
   connectedAccounts    ConnectedAccount[]
@@ -198,6 +199,20 @@ model Project {
   @@index([externalId, externalSource])
 }
 
+model WorkSchedule {
+  id        String   @id @default(cuid())
+  name      String
+  workHours String // JSON array of 7 entries, Sunday first, null or {start,end} in HH:mm
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
 model Task {
   id          String  @id @default(cuid())
   title       String
@@ -211,6 +226,8 @@ model Task {
   priority      String? // enum: 'high', 'medium', 'low', 'none'
   energyLevel   String? // enum: 'high', 'medium', 'low'
   preferredTime String? // enum: 'morning', 'afternoon', 'evening'
+  workScheduleId String?
+  workSchedule   WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
   /// Work still to do (D16e); null means the full duration.
   remainingMinutes Int?
 
@@ -277,6 +294,7 @@ model Task {
   @@index([startDate])
   @@index([priority])
   @@index([projectId])
+  @@index([workScheduleId])
   @@index([isRecurring])
   @@index([isAutoScheduled])
   @@index([scheduledStart, scheduledEnd])

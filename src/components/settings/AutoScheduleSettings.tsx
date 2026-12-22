@@ -12,20 +12,18 @@ import {
 import { Switch } from "@/components/ui/switch";
 
 import {
-  QUARTER_HOUR_TIMES,
-  WorkDayHours,
-  formatClockTime,
   parseSelectedCalendars,
   parseWorkHours,
   stringifySelectedCalendars,
   stringifyWorkDays,
 } from "@/lib/autoSchedule";
-import { cn } from "@/lib/utils";
 
 import { useCalendarStore } from "@/store/calendar";
 import { useSettingsStore } from "@/store/settings";
 
+import { NamedWorkSchedules } from "./NamedWorkSchedules";
 import { SettingRow, SettingsSection } from "./SettingsSection";
+import { WorkWeekEditor } from "./WorkWeekEditor";
 
 export function AutoScheduleSettings() {
   const { autoSchedule, updateAutoScheduleSettings, user } = useSettingsStore();
@@ -36,26 +34,13 @@ export function AutoScheduleSettings() {
     loadFromDatabase();
   }, [loadFromDatabase]);
 
-  const workingDays = [
-    { value: 0, label: "Sunday" },
-    { value: 1, label: "Monday" },
-    { value: 2, label: "Tuesday" },
-    { value: 3, label: "Wednesday" },
-    { value: 4, label: "Thursday" },
-    { value: 5, label: "Friday" },
-    { value: 6, label: "Saturday" },
-  ];
-
   const selectedCalendars = parseSelectedCalendars(
     autoSchedule.selectedCalendars
   );
   const workHours = parseWorkHours(autoSchedule.workHours);
   const breakEnabled = Boolean(autoSchedule.breakAfterMinutes);
 
-  const saveWorkHours = (day: number, hours: WorkDayHours) => {
-    const next = workHours.map((current, index) =>
-      index === day ? hours : current
-    );
+  const saveWorkWeek = (next: typeof workHours) => {
     updateAutoScheduleSettings({
       workHours: JSON.stringify(next),
       // Keep the legacy day list in step for older readers.
@@ -110,77 +95,14 @@ export function AutoScheduleSettings() {
         label="Working Hours"
         description="Tasks are only auto-scheduled inside these hours (15-minute steps)"
       >
-        <div className="space-y-2">
-          {workingDays.map((day) => {
-            const hours = workHours[day.value];
-            return (
-              <div
-                key={day.value}
-                className="grid grid-cols-[auto_6rem_1fr_1fr] items-center gap-3"
-                data-testid={`workday-${day.value}`}
-              >
-                <Switch
-                  checked={hours !== null}
-                  onCheckedChange={(checked) =>
-                    saveWorkHours(
-                      day.value,
-                      checked ? { start: "09:00", end: "17:00" } : null
-                    )
-                  }
-                />
-                <Label className="text-sm">{day.label}</Label>
-                {hours ? (
-                  <>
-                    <Select
-                      value={hours.start}
-                      onValueChange={(value) =>
-                        saveWorkHours(day.value, { ...hours, start: value })
-                      }
-                    >
-                      <SelectTrigger className="h-8">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {QUARTER_HOUR_TIMES.slice(0, -1).map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {formatClockTime(time, user.timeFormat)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={hours.end}
-                      onValueChange={(value) =>
-                        saveWorkHours(day.value, { ...hours, end: value })
-                      }
-                    >
-                      <SelectTrigger
-                        className={cn(
-                          "h-8",
-                          hours.end <= hours.start && "border-destructive"
-                        )}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {QUARTER_HOUR_TIMES.slice(1).map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {formatClockTime(time, user.timeFormat)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </>
-                ) : (
-                  <span className="col-span-2 text-sm text-muted-foreground">
-                    Day off
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <WorkWeekEditor
+          value={workHours}
+          onChange={saveWorkWeek}
+          timeFormat={user.timeFormat}
+        />
       </SettingRow>
+
+      <NamedWorkSchedules />
 
       <SettingRow
         label="Minimum Chunk"
