@@ -347,6 +347,76 @@ function compareUnits(a: Unit, b: Unit): number {
   return a.task.id.localeCompare(b.task.id);
 }
 
+function unitKey(unit: Unit): string {
+  return `${unit.task.id}:${unit.instanceStart?.getTime() ?? "single"}`;
+}
+
+/**
+ * Dependency edges use Kahn ordering; the normal scheduling comparator is the
+ * deterministic tie-breaker among tasks whose blockers are already satisfied.
+ */
+function orderUnitsWithDependencies(units: readonly Unit[]): {
+  ordered: Unit[];
+  cyclic: Unit[];
+} {
+  const unitsByTask = new Map<string, Unit[]>();
+  const keys = new Map<string, Unit>();
+  for (const unit of units) {
+    const taskUnits = unitsByTask.get(unit.task.id) ?? [];
+    taskUnits.push(unit);
+    unitsByTask.set(unit.task.id, taskUnits);
+    keys.set(unitKey(unit), unit);
+  }
+
+  const indegree = new Map<string, number>(
+    units.map((unit) => [unitKey(unit), 0])
+  );
+  const outgoing = new Map<string, string[]>();
+  const seenEdges = new Set<string>();
+  for (const unit of units) {
+    for (const dependsOnId of unit.task.dependsOnTaskIds ?? []) {
+      for (const blocker of unitsByTask.get(dependsOnId) ?? []) {
+        const blockerKey = unitKey(blocker);
+        const dependentKey = unitKey(unit);
+        const edgeKey = `${blockerKey}->${dependentKey}`;
+        if (seenEdges.has(edgeKey)) continue;
+        seenEdges.add(edgeKey);
+        const dependents = outgoing.get(blockerKey) ?? [];
+        dependents.push(dependentKey);
+        outgoing.set(blockerKey, dependents);
+        indegree.set(dependentKey, (indegree.get(dependentKey) ?? 0) + 1);
+      }
+    }
+  }
+
+  const ready = units.filter((unit) => indegree.get(unitKey(unit)) === 0);
+  ready.sort(compareUnits);
+  const ordered: Unit[] = [];
+  const orderedKeys = new Set<string>();
+  while (ready.length) {
+    const unit = ready.shift()!;
+    const key = unitKey(unit);
+    if (orderedKeys.has(key)) continue;
+    ordered.push(unit);
+    orderedKeys.add(key);
+    for (const dependentKey of outgoing.get(key) ?? []) {
+      const nextDegree = (indegree.get(dependentKey) ?? 0) - 1;
+      indegree.set(dependentKey, nextDegree);
+      if (nextDegree === 0) {
+        const dependent = keys.get(dependentKey);
+        if (dependent) {
+          ready.push(dependent);
+          ready.sort(compareUnits);
+        }
+      }
+    }
+  }
+  return {
+    ordered,
+    cyclic: units.filter((unit) => !orderedKeys.has(unitKey(unit))),
+  };
+}
+
 function lockedBlocks(task: SchedulerTask): SchedulerBlock[] {
   if (task.lockedBlocks?.length) {
     return task.lockedBlocks.map((block) => ({
@@ -763,9 +833,17 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
   const issues: SchedulerIssue[] = [];
   const occupied = expandBusyEvents(input, horizonEnd);
   const unlockedUnits: Unit[] = [];
+  const inputTasksById = new Map(input.tasks.map((task) => [task.id, task]));
+  const dependencyEta = new Map<string, number>();
+  const failedDependencyTaskIds = new Set<string>();
 
   for (const task of input.tasks) {
     if (task.autoSchedule === false) {
+      if (task.scheduledEnd) {
+        dependencyEta.set(task.id, task.scheduledEnd.getTime());
+      } else {
+        failedDependencyTaskIds.add(task.id);
+      }
       results.push({
         taskId: task.id,
         instanceStart: null,
@@ -781,6 +859,10 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
     const activeLocks = locks.filter((block) => block.end.getTime() > nowMs);
     if (task.locked && activeLocks.length > 0) {
       const result = lockedResult(task, activeLocks);
+      const lockEnd = Math.max(
+        ...activeLocks.map((block) => block.end.getTime())
+      );
+      dependencyEta.set(task.id, lockEnd);
       results.push(result);
       occupied.push(
         ...activeLocks.map((block) => ({
@@ -788,6 +870,28 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
           end: block.end.getTime(),
         }))
       );
+      continue;
+    }
+
+    const dependencyIds = task.dependsOnTaskIds ?? [];
+    const hasRecurringDependencyParticipant =
+      dependencyIds.length > 0 &&
+      (Boolean(task.recurrenceRule) ||
+        dependencyIds.some((dependsOnId) =>
+          Boolean(inputTasksById.get(dependsOnId)?.recurrenceRule)
+        ));
+    if (hasRecurringDependencyParticipant) {
+      const result = {
+        taskId: task.id,
+        instanceStart: null,
+        status: "unscheduled" as const,
+        issue: "Dependencies involving recurring tasks are not supported yet",
+        eta: null,
+        blocks: [],
+      };
+      failedDependencyTaskIds.add(task.id);
+      results.push(result);
+      issues.push({ ...result, message: result.issue });
       continue;
     }
 
@@ -801,6 +905,7 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
         eta: null,
         blocks: [],
       };
+      failedDependencyTaskIds.add(task.id);
       results.push(result);
       issues.push({ ...result, message: result.issue });
       continue;
@@ -818,12 +923,33 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
         eta: null,
         blocks: [],
       };
+      failedDependencyTaskIds.add(task.id);
       results.push(result);
       issues.push({ ...result, message });
     }
   }
 
-  unlockedUnits.sort(compareUnits);
+  const { ordered: orderedUnits, cyclic: cyclicUnits } =
+    orderUnitsWithDependencies(unlockedUnits);
+  for (const unit of cyclicUnits) {
+    const issue = "Blocked by a dependency cycle or unresolved dependency";
+    const result: TaskScheduleResult = {
+      taskId: unit.task.id,
+      instanceStart: unit.instanceStart,
+      status: "unscheduled",
+      issue,
+      eta: null,
+      blocks: [],
+    };
+    failedDependencyTaskIds.add(unit.task.id);
+    results.push(result);
+    issues.push({
+      taskId: unit.task.id,
+      instanceStart: unit.instanceStart,
+      status: "unscheduled",
+      message: issue,
+    });
+  }
   // All placed task time (locked and planned), for the break rule.
   const taskWork: Interval[] = results.flatMap((result) =>
     result.blocks.map((block) => ({
@@ -846,7 +972,45 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
     customWorkWindows.set(key, windows);
     return windows;
   };
-  for (const unit of unlockedUnits) {
+  for (const unit of orderedUnits) {
+    const incompleteBlockers = (unit.task.dependsOnTaskIds ?? [])
+      .filter((dependsOnId) => inputTasksById.has(dependsOnId))
+      .filter((dependsOnId) => !dependencyEta.has(dependsOnId));
+    if (incompleteBlockers.length) {
+      const failedBlocker = incompleteBlockers.find((dependsOnId) =>
+        failedDependencyTaskIds.has(dependsOnId)
+      );
+      const blockerId = failedBlocker ?? incompleteBlockers[0];
+      const blockerTitle = inputTasksById.get(blockerId)?.title ?? blockerId;
+      const issue = failedBlocker
+        ? `Blocked because "${blockerTitle}" cannot be scheduled`
+        : `Blocked until "${blockerTitle}" finishes`;
+      const result: TaskScheduleResult = {
+        taskId: unit.task.id,
+        instanceStart: unit.instanceStart,
+        status: "unscheduled",
+        issue,
+        eta: null,
+        blocks: [],
+      };
+      failedDependencyTaskIds.add(unit.task.id);
+      results.push(result);
+      issues.push({
+        taskId: unit.task.id,
+        instanceStart: unit.instanceStart,
+        status: "unscheduled",
+        message: issue,
+      });
+      continue;
+    }
+    const dependencyEarliest = Math.max(
+      0,
+      ...(unit.task.dependsOnTaskIds ?? []).map(
+        (dependsOnId) => dependencyEta.get(dependsOnId) ?? 0
+      )
+    );
+    unit.earliest = Math.max(unit.earliest, dependencyEarliest);
+
     const minChunk = Math.max(1, unit.task.minChunkMinutes ?? minChunkDefault);
     const plan = planUnit(
       unit,
@@ -860,6 +1024,7 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
 
     if (!plan) {
       const issue = `The full ${unit.task.remainingMinutes ?? unit.task.durationMinutes} minutes cannot fit in the ${horizonDays}-day window`;
+      failedDependencyTaskIds.add(unit.task.id);
       const result: TaskScheduleResult = {
         taskId: unit.task.id,
         instanceStart: unit.instanceStart,
@@ -880,6 +1045,7 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
 
     const blocks = plan.allocations.map((allocation) => allocation.block);
     const eta = blocks[blocks.length - 1].end;
+    dependencyEta.set(unit.task.id, eta.getTime());
     const state = statusFor(unit, eta, atRiskWindow);
     for (const block of blocks) block.status = state.status;
     occupied.push(...plan.occupied);

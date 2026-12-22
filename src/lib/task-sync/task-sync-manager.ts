@@ -9,6 +9,7 @@
  * - Resolving conflicts between local and remote tasks
  */
 import {
+  Prisma,
   TaskProvider as DbTaskProvider,
   TaskListMapping,
 } from "@prisma/client";
@@ -378,8 +379,12 @@ export class TaskSyncManager {
             localTask,
             mappedExternalTask
           );
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { tags, project, workSchedule, ...updateData } = mergedData;
+          const updateData = { ...mergedData };
+          delete updateData.tags;
+          delete updateData.project;
+          delete updateData.workSchedule;
+          delete updateData.dependencies;
+          delete updateData.dependents;
 
           await prisma.task.update({
             where: { id: localTask.id },
@@ -395,7 +400,7 @@ export class TaskSyncManager {
               // Hash the merged (post-update) data so the stored hash reflects
               // what was actually written, not the pre-merge snapshot.
               syncHash: tracker.generateTaskHash(mergedData),
-            },
+            } as Prisma.TaskUncheckedUpdateInput,
           });
 
           result.updated++;
@@ -1080,8 +1085,12 @@ export class TaskSyncManager {
       );
 
       // Extract and remove nested objects that can't be used directly in the update
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { tags, project, workSchedule, ...updateData } = mergedData;
+      const updateData = { ...mergedData };
+      delete updateData.tags;
+      delete updateData.project;
+      delete updateData.workSchedule;
+      delete updateData.dependencies;
+      delete updateData.dependents;
 
       // Update local task with the merged data
       await prisma.task.update({
@@ -1093,7 +1102,7 @@ export class TaskSyncManager {
           lastSyncedAt: newDate(),
           syncStatus: "SYNCED",
           syncHash: new TaskChangeTracker().generateTaskHash(localTask),
-        },
+        } as Prisma.TaskUncheckedUpdateInput,
       });
     } else if (localUpdatedAt > (localTask.externalUpdatedAt || new Date(0))) {
       // Local is newer - update external with local data

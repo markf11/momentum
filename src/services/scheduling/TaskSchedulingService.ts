@@ -15,6 +15,7 @@ import {
 } from "@/lib/scheduler";
 import { minutesBeforeDeadline } from "@/lib/scheduler/fit";
 import { repushDirtyBlocks } from "@/lib/task-block-push";
+import { taskDependencyInclude } from "@/lib/task-dependencies";
 
 import { ProjectStatus } from "@/types/project";
 import {
@@ -38,8 +39,15 @@ const STATUS_SEVERITY: Record<ScheduleStatus, number> = {
   cant_fit: 5,
 };
 
+const schedulerTaskInclude = {
+  tags: true,
+  project: true,
+  workSchedule: true,
+  ...taskDependencyInclude,
+} satisfies Prisma.TaskInclude;
+
 type DbTask = Prisma.TaskGetPayload<{
-  include: { tags: true; project: true; workSchedule: true };
+  include: typeof schedulerTaskInclude;
 }>;
 type DbSettings = Prisma.AutoScheduleSettingsGetPayload<object>;
 
@@ -51,6 +59,15 @@ function convertDbTask(task: DbTask): TaskWithRelations {
     scheduleStatus: task.scheduleStatus as TaskWithRelations["scheduleStatus"],
     energyLevel: task.energyLevel as EnergyLevel | null,
     preferredTime: task.preferredTime as TimePreference | null,
+    dependencies: task.dependencies.map((dependency) => ({
+      ...dependency,
+      dependsOn: dependency.dependsOn
+        ? {
+            ...dependency.dependsOn,
+            status: dependency.dependsOn.status as TaskStatus,
+          }
+        : null,
+    })),
     tags: task.tags.map((tag) => ({
       id: tag.id,
       name: tag.name,
@@ -136,7 +153,7 @@ export async function scheduleAllTasksForUser(
         prisma.userSettings.findUnique({ where: { userId } }),
         prisma.task.findMany({
           where: { userId, status: { not: TaskStatus.COMPLETED } },
-          include: { tags: true, project: true, workSchedule: true },
+          include: schedulerTaskInclude,
         }),
         prisma.scheduledBlock.findMany({ where: { userId } }),
         prisma.calendarEvent.findMany({
@@ -190,6 +207,11 @@ export async function scheduleAllTasksForUser(
       workWeek: task.workSchedule
         ? (parseWorkHours(task.workSchedule.workHours) as WorkWeek)
         : null,
+      dependsOnTaskIds: [
+        ...new Set(
+          task.dependencies.map((dependency) => dependency.dependsOnId)
+        ),
+      ],
       lockedBlocks: (blocksByTask.get(task.id) ?? []).map((block) => ({
         taskId: block.taskId,
         start: block.start,
@@ -371,7 +393,7 @@ export async function scheduleAllTasksForUser(
 
     const updatedTasks = await prisma.task.findMany({
       where: { userId },
-      include: { tags: true, project: true, workSchedule: true },
+      include: schedulerTaskInclude,
     });
     logger.info(
       "Momentum scheduling completed",

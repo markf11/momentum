@@ -1,3 +1,10 @@
+# Task dependencies milestone
+
+- [x] Add user-scoped task dependency persistence, migration, and validation (no cycles, self-links, or recurring-task dependency participants yet)
+- [x] Schedule dependent tasks only after all incomplete blockers finish; missing/completed blockers are satisfied and failed blockers propagate a clear blocked issue
+- [x] Let users choose blocking tasks in the task editor
+- [x] Add regression tests, update CHANGELOG.md/README.md, validate, and open a PR
+
 # Named work schedules milestone
 
 - [x] Add named weekly schedule persistence, migration, and CRUD API routes

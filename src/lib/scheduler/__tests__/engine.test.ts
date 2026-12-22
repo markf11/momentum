@@ -719,6 +719,124 @@ describe("scheduleTasks", () => {
     });
   });
 
+  describe("task dependencies", () => {
+    it("schedules a dependent only after its blocker finishes", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({ id: "blocker", durationMinutes: 120, priority: "low" }),
+            task({
+              id: "dependent",
+              durationMinutes: 60,
+              priority: "asap",
+              dependsOnTaskIds: ["blocker"],
+            }),
+          ],
+        })
+      );
+
+      expect(result.blocks.map((block) => block.taskId)).toEqual([
+        "blocker",
+        "dependent",
+      ]);
+      expect(result.blocks[0].end).toEqual(result.blocks[1].start);
+      expect(result.tasks.every((item) => item.status === "on_time")).toBe(
+        true
+      );
+    });
+
+    it("starts a dependent after a locked blocker", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({
+              id: "locked-blocker",
+              locked: true,
+              scheduledStart: new Date("2027-03-08T14:00:00.000Z"),
+              scheduledEnd: new Date("2027-03-08T15:00:00.000Z"),
+            }),
+            task({
+              id: "dependent",
+              dependsOnTaskIds: ["locked-blocker"],
+            }),
+          ],
+        })
+      );
+
+      const dependent = result.blocks.find(
+        (block) => block.taskId === "dependent"
+      );
+      expect(dependent?.start.toISOString()).toBe("2027-03-08T15:00:00.000Z");
+    });
+
+    it("does not schedule dependents when a blocker cannot fit", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({ id: "oversized", durationMinutes: 20_000 }),
+            task({ id: "dependent", dependsOnTaskIds: ["oversized"] }),
+          ],
+        })
+      );
+
+      const oversized = result.tasks.find((item) => item.taskId === "oversized");
+      const dependent = result.tasks.find((item) => item.taskId === "dependent");
+      expect(oversized?.status).toBe("cant_fit");
+      expect(dependent).toMatchObject({ status: "unscheduled", blocks: [] });
+      expect(dependent?.issue).toContain("cannot be scheduled");
+      expect(result.blocks.some((block) => block.taskId === "dependent")).toBe(
+        false
+      );
+    });
+
+    it("treats a missing blocker as already satisfied", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [task({ id: "dependent", dependsOnTaskIds: ["completed"] })],
+        })
+      );
+
+      expect(result.tasks[0].status).toBe("on_time");
+      expect(result.blocks).toHaveLength(1);
+    });
+
+    it("rejects dependency participants that recur", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({
+              id: "recurring-dependent",
+              recurrenceRule: "FREQ=DAILY",
+              dependsOnTaskIds: ["missing"],
+            }),
+          ],
+        })
+      );
+
+      expect(result.tasks[0]).toMatchObject({
+        status: "unscheduled",
+        blocks: [],
+      });
+      expect(result.tasks[0].issue).toContain("recurring tasks");
+    });
+
+    it("does not schedule dependency cycles", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({ id: "a", dependsOnTaskIds: ["b"] }),
+            task({ id: "b", dependsOnTaskIds: ["a"] }),
+          ],
+        })
+      );
+
+      expect(result.blocks).toHaveLength(0);
+      expect(
+        result.tasks.every((item) => item.status === "unscheduled")
+      ).toBe(true);
+    });
+  });
+
   describe("break rule invariant", () => {
     const breakSettings = {
       workWeek: WEEKDAYS,
