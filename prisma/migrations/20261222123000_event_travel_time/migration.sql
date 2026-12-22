@@ -1,0 +1,3 @@
+ALTER TABLE "CalendarEvent"
+ADD COLUMN "travelBeforeMinutes" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "travelAfterMinutes" INTEGER NOT NULL DEFAULT 0;

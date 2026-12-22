@@ -217,6 +217,49 @@ describe("scheduleTasks", () => {
     }
   });
 
+  it("blocks travel time before and after a busy event", () => {
+    const result = scheduleTasks(
+      input({
+        tasks: [task()],
+        busyEvents: [
+          {
+            id: "offsite-meeting",
+            start: new Date("2027-03-08T15:00:00.000Z"),
+            end: new Date("2027-03-08T16:00:00.000Z"),
+            travelBeforeMinutes: 45,
+            travelAfterMinutes: 30,
+          },
+        ],
+      })
+    );
+
+    expect(result.blocks[0].start.toISOString()).toBe(
+      "2027-03-08T16:30:00.000Z"
+    );
+    expect(result.blocks[0].end.toISOString()).toBe("2027-03-08T17:30:00.000Z");
+  });
+
+  it("applies travel time to expanded recurring event occurrences", () => {
+    const result = scheduleTasks(
+      input({
+        tasks: [task()],
+        busyEvents: [
+          {
+            id: "recurring-offsite-meeting",
+            start: new Date("2027-03-07T15:00:00.000Z"),
+            end: new Date("2027-03-07T16:00:00.000Z"),
+            recurrenceRule: "FREQ=DAILY",
+            travelBeforeMinutes: 45,
+          },
+        ],
+      })
+    );
+
+    expect(result.blocks[0].start.toISOString()).toBe(
+      "2027-03-08T16:00:00.000Z"
+    );
+  });
+
   it("rebalances earlier chunks instead of leaving a sub-minimum tail", () => {
     const result = scheduleTasks(
       input({
@@ -779,8 +822,12 @@ describe("scheduleTasks", () => {
         })
       );
 
-      const oversized = result.tasks.find((item) => item.taskId === "oversized");
-      const dependent = result.tasks.find((item) => item.taskId === "dependent");
+      const oversized = result.tasks.find(
+        (item) => item.taskId === "oversized"
+      );
+      const dependent = result.tasks.find(
+        (item) => item.taskId === "dependent"
+      );
       expect(oversized?.status).toBe("cant_fit");
       expect(dependent).toMatchObject({ status: "unscheduled", blocks: [] });
       expect(dependent?.issue).toContain("cannot be scheduled");
@@ -831,9 +878,9 @@ describe("scheduleTasks", () => {
       );
 
       expect(result.blocks).toHaveLength(0);
-      expect(
-        result.tasks.every((item) => item.status === "unscheduled")
-      ).toBe(true);
+      expect(result.tasks.every((item) => item.status === "unscheduled")).toBe(
+        true
+      );
     });
   });
 

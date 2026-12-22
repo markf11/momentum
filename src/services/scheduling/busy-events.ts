@@ -14,6 +14,8 @@ export type BusyEventRow = Pick<
   | "masterEventId"
   | "status"
   | "transparency"
+  | "travelBeforeMinutes"
+  | "travelAfterMinutes"
   | "allDay"
 >;
 
@@ -64,6 +66,12 @@ export function toBusyEvents(rows: readonly BusyEventRow[]): BusyEvent[] {
       start: row.start,
       end: row.end,
       recurrenceRule: series ? row.recurrenceRule : null,
+      ...(row.travelBeforeMinutes > 0
+        ? { travelBeforeMinutes: row.travelBeforeMinutes }
+        : {}),
+      ...(row.travelAfterMinutes > 0
+        ? { travelAfterMinutes: row.travelAfterMinutes }
+        : {}),
       ...(isTransparentEvent(row) ? { busy: false } : {}),
     });
   }

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added per-event travel time: calendar events can reserve up to 24 hours before or after the visible event time, that padding blocks auto-scheduled tasks (including recurring event occurrences), and local events expose travel-time fields in the event editor
 - Added task dependencies for non-recurring tasks: tasks can be blocked by user-owned non-recurring tasks, dependents start only after blockers finish, cycles and cross-user references are rejected, completed/deleted blockers count as satisfied, and failed blockers surface a clear blocked warning
 - Added named weekly work schedules: reusable availability templates can be managed in Auto-Schedule settings and assigned per task, so personal, evening, weekend, or other tasks can use different working hours while unassigned tasks keep the default schedule
 - Added free/busy transparency for calendar events: Google, Outlook, and CalDAV sync now store whether an event is free, free events do not block auto-scheduling, and local events can be marked as busy or free in the event editor

@@ -6,6 +6,10 @@ import { normalizeTransparency } from "@/lib/event-transparency";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
+import {
+  TRAVEL_TIME_VALIDATION_ERROR,
+  isValidTravelMinutes,
+} from "@/lib/travel-time";
 
 const LOG_SOURCE = "event-route";
 
@@ -94,6 +98,17 @@ export async function PATCH(
     }
 
     const updates = await request.json();
+    if (
+      ("travelBeforeMinutes" in updates &&
+        !isValidTravelMinutes(updates.travelBeforeMinutes)) ||
+      ("travelAfterMinutes" in updates &&
+        !isValidTravelMinutes(updates.travelAfterMinutes))
+    ) {
+      return NextResponse.json(
+        { error: TRAVEL_TIME_VALIDATION_ERROR },
+        { status: 400 }
+      );
+    }
     if ("transparency" in updates) {
       updates.transparency = normalizeTransparency(updates.transparency);
     }

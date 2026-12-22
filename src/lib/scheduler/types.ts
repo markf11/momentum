@@ -52,6 +52,9 @@ export interface BusyEvent {
   end: Date;
   /** Free events do not consume scheduling capacity. */
   busy?: boolean;
+  /** Minutes blocked before and after the visible event time for travel. */
+  travelBeforeMinutes?: number;
+  travelAfterMinutes?: number;
   /**
    * RRULE, bare ("FREQ=WEEKLY;BYDAY=MO") or as RFC 5545 lines that may
    * include EXDATE. Occurrences are expanded from `start` in the user's

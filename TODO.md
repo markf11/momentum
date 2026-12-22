@@ -1,3 +1,10 @@
+# Travel-time milestone
+
+- [x] Persist per-event travel time before and after local calendar events
+- [x] Treat travel time as scheduler busy time without changing the event's visible start/end
+- [x] Let users edit travel time in the local event editor
+- [x] Add regression tests, update CHANGELOG.md/README.md, validate, and open a PR
+
 # Task dependencies milestone
 
 - [x] Add user-scoped task dependency persistence, migration, and validation (no cycles, self-links, or recurring-task dependency participants yet)
