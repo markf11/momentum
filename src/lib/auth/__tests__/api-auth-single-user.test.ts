@@ -1,17 +1,20 @@
 import { NextRequest } from "next/server";
 
-import { authenticateRequest, requireAdmin } from "@/lib/auth/api-auth";
+import { getToken } from "next-auth/jwt";
 
-const mockGetSingleUser = jest.fn();
-const mockGetToken = jest.fn();
+import { authenticateRequest, requireAdmin } from "@/lib/auth/api-auth";
+import { getSingleUser } from "@/lib/auth/single-user";
 
 jest.mock("@/lib/auth/single-user", () => ({
-  getSingleUser: mockGetSingleUser,
+  getSingleUser: jest.fn(),
 }));
 
 jest.mock("next-auth/jwt", () => ({
-  getToken: mockGetToken,
+  getToken: jest.fn(),
 }));
+
+const mockGetSingleUser = jest.mocked(getSingleUser);
+const mockGetToken = jest.mocked(getToken);
 
 jest.mock("@/lib/logger", () => ({
   logger: {
@@ -32,7 +35,14 @@ describe("API auth in single-user mode", () => {
   });
 
   it("returns the local user without requiring a NextAuth token", async () => {
-    mockGetSingleUser.mockResolvedValue({ id: "local-user-1" });
+    mockGetSingleUser.mockResolvedValue({
+      id: "local-user-1",
+      name: "Local User",
+      email: "single-user@localhost",
+      emailVerified: null,
+      image: null,
+      role: "admin",
+    });
 
     await expect(
       authenticateRequest(request(), "ApiAuthTest")
@@ -41,7 +51,14 @@ describe("API auth in single-user mode", () => {
   });
 
   it("allows admin APIs for the passwordless local user", async () => {
-    mockGetSingleUser.mockResolvedValue({ id: "local-user-1" });
+    mockGetSingleUser.mockResolvedValue({
+      id: "local-user-1",
+      name: "Local User",
+      email: "single-user@localhost",
+      emailVerified: null,
+      image: null,
+      role: "admin",
+    });
 
     await expect(requireAdmin(request())).resolves.toBeNull();
     expect(mockGetToken).not.toHaveBeenCalled();

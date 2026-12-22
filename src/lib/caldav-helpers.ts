@@ -3,6 +3,7 @@ import ICAL from "ical.js";
 
 import { ICalRRule } from "./caldav-interfaces";
 import { newDate } from "./date-utils";
+import { normalizeTransparency } from "./event-transparency";
 import { logger } from "./logger";
 import { ExternalTask } from "./task-sync/providers/task-provider.interface";
 
@@ -512,6 +513,7 @@ export function convertVEventToCalendarEvent(
     const recurrenceRuleString = isRecurring
       ? convertICalRRuleToRRuleString(rrule as unknown as ICalRRule)
       : null;
+    const transpValue = vevent.getFirstPropertyValue("transp");
 
     // Create a partial CalendarEvent object
     return {
@@ -527,6 +529,9 @@ export function convertVEventToCalendarEvent(
       recurrenceRule: recurrenceRuleString,
       allDay: isAllDay,
       status: null,
+      transparency: normalizeTransparency(
+        transpValue ? String(transpValue) : null
+      ),
       sequence: null,
       created: null,
       lastModified: null,

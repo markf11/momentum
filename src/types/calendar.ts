@@ -49,6 +49,7 @@ export interface CalendarEvent {
   uid?: string; // Unique identifier from iCal
   sequence?: number; // Modification sequence
   status?: EventStatus; // Event status (confirmed, cancelled, etc.)
+  transparency?: string | null; // Provider-normalized busy/free time
   created?: Date; // Creation timestamp
   lastModified?: Date; // Last modification timestamp
   organizer?: {

@@ -1,3 +1,11 @@
+# Free/busy calendar-awareness milestone
+
+- [x] Verify past scheduling and deadline-before-priority behavior are already correct by design
+- [x] Store event free/busy transparency from Google, Outlook, and CalDAV
+- [x] Exclude free/transparent events from scheduler busy time
+- [x] Fix the auto-schedule response merge so the complete task list remains visible
+- [x] Add regression tests, update CHANGELOG.md, and run validation
+
 # Optional single-user no-login mode
 
 - [x] Add opt-in single-user configuration and local-user resolution/bootstrap

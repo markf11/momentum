@@ -1,20 +1,21 @@
 import type { User } from "@prisma/client";
 
 import { getSingleUser, getSingleUserSession } from "@/lib/auth/single-user";
-
-const mockUserFindFirst = jest.fn();
-const mockUserFindUnique = jest.fn();
-const mockUserUpsert = jest.fn();
+import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
-      findFirst: mockUserFindFirst,
-      findUnique: mockUserFindUnique,
-      upsert: mockUserUpsert,
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
     },
   },
 }));
+
+const mockUserFindFirst = jest.mocked(prisma.user.findFirst);
+const mockUserFindUnique = jest.mocked(prisma.user.findUnique);
+const mockUserUpsert = jest.mocked(prisma.user.upsert);
 
 jest.mock("@/lib/logger", () => ({
   logger: {

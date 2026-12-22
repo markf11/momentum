@@ -10,6 +10,7 @@ import {
   validateEvent,
 } from "@/lib/calendar-db";
 import { createAllDayDate, newDate } from "@/lib/date-utils";
+import { normalizeTransparency } from "@/lib/event-transparency";
 import getGoogleEvent, {
   createGoogleEvent,
   deleteGoogleEvent,
@@ -51,6 +52,7 @@ async function writeEventToDatabase(
         recurrenceRule: event.recurrence?.[0],
         allDay: isAllDay,
         status: event.status,
+        transparency: normalizeTransparency(event.transparency),
         sequence: event.sequence,
         created: event.created ? newDate(event.created) : undefined,
         lastModified: event.updated ? newDate(event.updated) : undefined,
@@ -96,6 +98,7 @@ async function writeEventToDatabase(
           recurringEventId: instance.recurringEventId,
           allDay: instanceIsAllDay,
           status: instance.status,
+          transparency: normalizeTransparency(instance.transparency),
           sequence: instance.sequence,
           created: instance.created ? newDate(instance.created) : undefined,
           lastModified: instance.updated
