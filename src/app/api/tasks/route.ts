@@ -4,6 +4,7 @@ import { RRule } from "rrule";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { newDate } from "@/lib/date-utils";
+import { flexibleCadenceError } from "@/lib/flexible-recurrence";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -115,7 +116,15 @@ export async function POST(request: NextRequest) {
     const userId = auth.userId;
 
     const json = await request.json();
-    const { tagIds, recurrenceRule, dependsOnIds, ...rawTaskData } = json;
+    const {
+      tagIds,
+      recurrenceRule,
+      recurrenceMode,
+      recurrenceCadenceCount,
+      recurrenceCadenceUnit,
+      dependsOnIds,
+      ...rawTaskData
+    } = json;
     // Nested relation writes are never accepted here; workScheduleId and
     // dependsOnIds are validated as user-owned scalar references below.
     delete rawTaskData.workSchedule;
@@ -158,6 +167,38 @@ export async function POST(request: NextRequest) {
     }
 
     if (
+      recurrenceMode !== undefined &&
+      recurrenceMode !== null &&
+      recurrenceMode !== "fixed" &&
+      recurrenceMode !== "flexible"
+    ) {
+      return new NextResponse("Invalid recurrence mode", { status: 400 });
+    }
+    const isFlexibleRecurrence = recurrenceMode === "flexible";
+    if (recurrenceMode === "fixed" && !standardizedRecurrenceRule) {
+      return new NextResponse("Fixed recurrence requires a recurrence rule", {
+        status: 400,
+      });
+    }
+    if (isFlexibleRecurrence) {
+      const cadenceError = flexibleCadenceError(
+        recurrenceCadenceCount,
+        recurrenceCadenceUnit
+      );
+      if (cadenceError) {
+        return new NextResponse(cadenceError, { status: 400 });
+      }
+      if (recurrenceRule) {
+        return new NextResponse(
+          "Flexible recurrence cannot also use a fixed recurrence rule",
+          { status: 400 }
+        );
+      }
+    }
+    const hasRecurrence =
+      isFlexibleRecurrence || Boolean(standardizedRecurrenceRule);
+
+    if (
       "workScheduleId" in taskData &&
       taskData.workScheduleId !== null &&
       taskData.workScheduleId !== undefined &&
@@ -188,7 +229,7 @@ export async function POST(request: NextRequest) {
     const dependencyError = await validateTaskDependencies({
       userId,
       dependsOnIds: parsedDependsOnIds,
-      dependentWillBeRecurring: Boolean(standardizedRecurrenceRule),
+      dependentWillBeRecurring: hasRecurrence,
     });
     if (dependencyError) {
       return new NextResponse(dependencyError, { status: 400 });
@@ -215,8 +256,21 @@ export async function POST(request: NextRequest) {
             taskData.remainingMinutes ?? taskData.duration ?? null,
           // Associate the task with the current user
           userId,
-          isRecurring: !!recurrenceRule,
-          recurrenceRule: standardizedRecurrenceRule,
+          isRecurring: hasRecurrence,
+          recurrenceRule: isFlexibleRecurrence
+            ? null
+            : standardizedRecurrenceRule,
+          recurrenceMode: isFlexibleRecurrence
+            ? "flexible"
+            : standardizedRecurrenceRule
+              ? "fixed"
+              : null,
+          recurrenceCadenceCount: isFlexibleRecurrence
+            ? recurrenceCadenceCount
+            : null,
+          recurrenceCadenceUnit: isFlexibleRecurrence
+            ? recurrenceCadenceUnit
+            : null,
           ...(tagIds && {
             tags: {
               connect: tagIds.map((id: string) => ({ id })),

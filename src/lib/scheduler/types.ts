@@ -1,3 +1,5 @@
+import type { FlexibleCadenceUnit } from "../flexible-recurrence";
+
 export type SchedulerPriority = "asap" | "high" | "medium" | "low" | "none";
 
 export type ScheduleStatus =
@@ -35,6 +37,17 @@ export interface SchedulerTask {
   scheduledStart?: Date | null;
   scheduledEnd?: Date | null;
   recurrenceRule?: string | null;
+  /** Fixed recurrence remains RRULE-based; flexible recurrence uses cadence fields. */
+  recurrenceMode?: "fixed" | "flexible" | null;
+  recurrenceCadenceCount?: number | null;
+  recurrenceCadenceUnit?: FlexibleCadenceUnit | null;
+  /** Completed flexible-cadence occurrences used to reduce the current period count. */
+  recurrenceCompletions?: readonly {
+    periodStart: Date;
+    periodEnd: Date;
+    occurrenceDate: Date;
+    completedAt: Date;
+  }[];
   /** Optional named weekly availability; omitted uses the user default. */
   workWeek?: WorkWeek | null;
   /**

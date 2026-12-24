@@ -50,7 +50,7 @@ export async function POST(
     if (completed) {
       await prisma.scheduledBlock.delete({ where: { id } });
       await deletePushedBlockEvents(auth.userId, [block]);
-      return updateTask(completionRequest(request, task.id), {
+      return updateTask(completionRequest(request, task.id, block.start), {
         params: Promise.resolve({ id: task.id }),
       });
     }

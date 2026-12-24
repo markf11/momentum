@@ -35,6 +35,15 @@ export interface Tag {
   color?: string;
 }
 
+export interface TaskRecurrenceCompletion {
+  id: string;
+  taskId: string;
+  periodStart: Date;
+  periodEnd: Date;
+  occurrenceDate: Date;
+  completedAt: Date;
+}
+
 export interface TaskDependency {
   id: string;
   taskId: string;
@@ -71,6 +80,10 @@ export interface Task {
   createdAt: Date;
   updatedAt: Date;
   recurrenceRule?: string | null;
+  recurrenceMode?: "fixed" | "flexible" | null;
+  recurrenceCadenceCount?: number | null;
+  recurrenceCadenceUnit?: "week" | "month" | null;
+  recurrenceCompletions?: TaskRecurrenceCompletion[];
   lastCompletedDate?: Date | null;
   completedAt?: Date | null;
   isRecurring: boolean;

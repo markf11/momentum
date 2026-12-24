@@ -262,10 +262,14 @@ model Task {
   tags Tag[]
 
   // Recurrence
-  isRecurring       Boolean   @default(false)
-  recurrenceRule    String?
-  lastCompletedDate DateTime?
-  completedAt       DateTime? // When the task was marked as completed
+  isRecurring             Boolean   @default(false)
+  recurrenceRule          String?
+  recurrenceMode          String? // fixed or flexible; null is fixed for legacy recurring rows
+  recurrenceCadenceCount  Int? // Flexible cadence completions required per period
+  recurrenceCadenceUnit   String? // Flexible cadence period: week or month
+  recurrenceCompletions   TaskRecurrenceCompletion[]
+  lastCompletedDate       DateTime?
+  completedAt             DateTime? // When the task was marked as completed
 
   // External Integration
   externalTaskId String?
@@ -313,6 +317,19 @@ model Task {
   @@index([externalListId])
   @@index([blockDirty, userId])
   @@index([blockFeedId])
+}
+
+model TaskRecurrenceCompletion {
+  id          String   @id @default(cuid())
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  periodStart   DateTime
+  periodEnd     DateTime
+  occurrenceDate DateTime // Scheduled day the completion counts toward
+  completedAt   DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([taskId, periodStart])
 }
 
 model TaskDependency {

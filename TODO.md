@@ -1,3 +1,10 @@
+# Flexible recurrence milestone
+
+- [x] Persist flexible cadence settings and completion counts for recurring tasks
+- [x] Schedule flexible cadence instances on any distinct days within each week or month
+- [x] Expose flexible cadence controls in the task editor
+- [x] Add regression tests, update CHANGELOG.md/README.md, validate, and open a PR
+
 # Travel-time milestone
 
 - [x] Persist per-event travel time before and after local calendar events

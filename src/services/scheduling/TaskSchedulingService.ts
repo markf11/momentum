@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { parseWorkHours } from "@/lib/autoSchedule";
+import type { FlexibleCadenceUnit } from "@/lib/flexible-recurrence";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { remainingOf } from "@/lib/remaining-time";
@@ -43,6 +44,7 @@ const schedulerTaskInclude = {
   tags: true,
   project: true,
   workSchedule: true,
+  recurrenceCompletions: true,
   ...taskDependencyInclude,
 } satisfies Prisma.TaskInclude;
 
@@ -59,6 +61,11 @@ function convertDbTask(task: DbTask): TaskWithRelations {
     scheduleStatus: task.scheduleStatus as TaskWithRelations["scheduleStatus"],
     energyLevel: task.energyLevel as EnergyLevel | null,
     preferredTime: task.preferredTime as TimePreference | null,
+    recurrenceMode: task.recurrenceMode as "fixed" | "flexible" | null,
+    recurrenceCadenceUnit: task.recurrenceCadenceUnit as
+      | "week"
+      | "month"
+      | null,
     dependencies: task.dependencies.map((dependency) => ({
       ...dependency,
       dependsOn: dependency.dependsOn
@@ -204,6 +211,17 @@ export async function scheduleAllTasksForUser(
       scheduledStart: task.scheduledStart,
       scheduledEnd: task.scheduledEnd,
       recurrenceRule: task.isRecurring ? task.recurrenceRule : null,
+      recurrenceMode:
+        task.recurrenceMode === "flexible" || task.recurrenceMode === "fixed"
+          ? task.recurrenceMode
+          : null,
+      recurrenceCadenceCount: task.recurrenceCadenceCount,
+      recurrenceCadenceUnit:
+        task.recurrenceCadenceUnit === "week" ||
+        task.recurrenceCadenceUnit === "month"
+          ? (task.recurrenceCadenceUnit as FlexibleCadenceUnit)
+          : null,
+      recurrenceCompletions: task.recurrenceCompletions,
       workWeek: task.workSchedule
         ? (parseWorkHours(task.workSchedule.workHours) as WorkWeek)
         : null,

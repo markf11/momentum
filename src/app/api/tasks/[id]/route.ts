@@ -5,6 +5,11 @@ import { RRule } from "rrule";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import { newDate } from "@/lib/date-utils";
+import {
+  cadencePeriodFor,
+  flexibleCadenceError,
+  isFlexibleCadenceUnit,
+} from "@/lib/flexible-recurrence";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { remainingOf, resolveRemainingUpdate } from "@/lib/remaining-time";
@@ -110,7 +115,13 @@ export async function PUT(
     const json = await request.json();
     logger.info(`Update payload for task ${id}`, { payload: json }, LOG_SOURCE);
 
-    const { tagIds, projectId, dependsOnIds, ...rawUpdates } = json;
+    const {
+      tagIds,
+      projectId,
+      dependsOnIds,
+      recurrenceOccurrenceDate,
+      ...rawUpdates
+    } = json;
     // Nested relation writes are never accepted here; workScheduleId and
     // dependsOnIds are validated as user-owned scalar references below.
     delete rawUpdates.project;
@@ -131,6 +142,56 @@ export async function PUT(
         return new NextResponse(error.message, { status: 400 });
       }
       throw error;
+    }
+
+    if (
+      "recurrenceMode" in updates &&
+      updates.recurrenceMode !== null &&
+      updates.recurrenceMode !== "fixed" &&
+      updates.recurrenceMode !== "flexible"
+    ) {
+      return new NextResponse("Invalid recurrence mode", { status: 400 });
+    }
+    if (updates.isRecurring === false) {
+      updates.recurrenceMode = null;
+      updates.recurrenceCadenceCount = null;
+      updates.recurrenceCadenceUnit = null;
+      updates.recurrenceRule = null;
+    }
+    const prospectiveRecurrenceMode =
+      "recurrenceMode" in updates
+        ? updates.recurrenceMode
+        : task.recurrenceMode;
+    if (prospectiveRecurrenceMode === "flexible") {
+      const cadenceCount =
+        "recurrenceCadenceCount" in updates
+          ? updates.recurrenceCadenceCount
+          : task.recurrenceCadenceCount;
+      const cadenceUnit =
+        "recurrenceCadenceUnit" in updates
+          ? updates.recurrenceCadenceUnit
+          : task.recurrenceCadenceUnit;
+      const cadenceError = flexibleCadenceError(cadenceCount, cadenceUnit);
+      if (cadenceError) {
+        return new NextResponse(cadenceError, { status: 400 });
+      }
+      updates.recurrenceMode = "flexible";
+      updates.recurrenceCadenceCount = cadenceCount;
+      updates.recurrenceCadenceUnit = cadenceUnit;
+      updates.recurrenceRule = null;
+      updates.isRecurring = true;
+    } else if ("recurrenceMode" in updates) {
+      const prospectiveRecurrenceRule =
+        "recurrenceRule" in updates
+          ? updates.recurrenceRule
+          : task.recurrenceRule;
+      if (updates.recurrenceMode === "fixed" && !prospectiveRecurrenceRule) {
+        return new NextResponse("Fixed recurrence requires a recurrence rule", {
+          status: 400,
+        });
+      }
+      updates.recurrenceCadenceCount = null;
+      updates.recurrenceCadenceUnit = null;
     }
 
     if ("workScheduleId" in updates) {
@@ -198,6 +259,63 @@ export async function PUT(
       task.status !== TaskStatus.COMPLETED
     ) {
       updates.completedAt = newDate();
+    }
+
+    // Handle flexible recurring task completion. Each completion removes one
+    // generated occurrence from the current week or month; the master task
+    // immediately reopens so additional cadence completions can be logged.
+    if (
+      task.isRecurring &&
+      updates.status === TaskStatus.COMPLETED &&
+      updates.recurrenceMode === "flexible" &&
+      isFlexibleCadenceUnit(updates.recurrenceCadenceUnit)
+    ) {
+      const completedAt = newDate();
+      const occurrenceDate = recurrenceOccurrenceDate
+        ? newDate(recurrenceOccurrenceDate)
+        : completedAt;
+      if (Number.isNaN(occurrenceDate.getTime())) {
+        return new NextResponse("Invalid recurrence occurrence date", {
+          status: 400,
+        });
+      }
+      const period = cadencePeriodFor(
+        occurrenceDate,
+        updates.recurrenceCadenceUnit,
+        await getUserTimeZone(userId)
+      );
+      await prisma.taskRecurrenceCompletion.create({
+        data: {
+          taskId: task.id,
+          periodStart: period.start,
+          periodEnd: period.end,
+          occurrenceDate,
+          completedAt,
+        },
+      });
+      await prisma.task.create({
+        data: {
+          title: task.title,
+          description: task.description,
+          status: TaskStatus.COMPLETED,
+          dueDate: period.end,
+          startDate: task.startDate,
+          duration: task.duration,
+          priority: task.priority,
+          energyLevel: task.energyLevel,
+          preferredTime: task.preferredTime,
+          projectId: task.projectId,
+          isRecurring: false,
+          completedAt,
+          userId,
+          tags: {
+            connect: task.tags.map((tag) => ({ id: tag.id })),
+          },
+        },
+      });
+      updates.status = TaskStatus.TODO;
+      updates.remainingMinutes = updates.duration ?? task.duration;
+      updates.lastCompletedDate = completedAt;
     }
 
     // Handle recurring task completion
