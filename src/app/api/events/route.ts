@@ -6,6 +6,10 @@ import { normalizeTransparency } from "@/lib/event-transparency";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
+import {
+  TRAVEL_TIME_VALIDATION_ERROR,
+  isValidTravelMinutes,
+} from "@/lib/travel-time";
 
 const LOG_SOURCE = "events-route";
 
@@ -76,6 +80,8 @@ export async function POST(request: NextRequest) {
       recurrenceRule,
       allDay,
       transparency,
+      travelBeforeMinutes,
+      travelAfterMinutes,
     } = await request.json();
 
     if (!feedId || !title || !start || !end) {
@@ -106,6 +112,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (
+      (travelBeforeMinutes !== undefined &&
+        !isValidTravelMinutes(travelBeforeMinutes)) ||
+      (travelAfterMinutes !== undefined &&
+        !isValidTravelMinutes(travelAfterMinutes))
+    ) {
+      return NextResponse.json(
+        { error: TRAVEL_TIME_VALIDATION_ERROR },
+        { status: 400 }
+      );
+    }
+
     // Create event in database
     const event = await prisma.calendarEvent.create({
       data: {
@@ -122,6 +140,8 @@ export async function POST(request: NextRequest) {
           transparency === undefined
             ? undefined
             : normalizeTransparency(transparency),
+        travelBeforeMinutes,
+        travelAfterMinutes,
       },
     });
 
@@ -163,6 +183,8 @@ export async function PATCH(request: NextRequest) {
       recurrenceRule,
       allDay,
       transparency,
+      travelBeforeMinutes,
+      travelAfterMinutes,
     } = await request.json();
 
     if (!id) {
@@ -187,6 +209,18 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (
+      (travelBeforeMinutes !== undefined &&
+        !isValidTravelMinutes(travelBeforeMinutes)) ||
+      (travelAfterMinutes !== undefined &&
+        !isValidTravelMinutes(travelAfterMinutes))
+    ) {
+      return NextResponse.json(
+        { error: TRAVEL_TIME_VALIDATION_ERROR },
+        { status: 400 }
+      );
+    }
+
     const event = await prisma.calendarEvent.update({
       where: { id },
       data: {
@@ -202,6 +236,8 @@ export async function PATCH(request: NextRequest) {
           transparency === undefined
             ? undefined
             : normalizeTransparency(transparency),
+        travelBeforeMinutes,
+        travelAfterMinutes,
       },
     });
 

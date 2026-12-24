@@ -50,6 +50,8 @@ export interface CalendarEvent {
   sequence?: number; // Modification sequence
   status?: EventStatus; // Event status (confirmed, cancelled, etc.)
   transparency?: string | null; // Provider-normalized busy/free time
+  travelBeforeMinutes?: number; // Minutes blocked before the event for travel
+  travelAfterMinutes?: number; // Minutes blocked after the event for travel
   created?: Date; // Creation timestamp
   lastModified?: Date; // Last modification timestamp
   organizer?: {

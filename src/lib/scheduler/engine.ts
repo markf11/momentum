@@ -1,6 +1,7 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { RRule } from "rrule";
 
+import { MAX_TRAVEL_MINUTES } from "../travel-time";
 import {
   ScheduleStatus,
   SchedulerBlock,
@@ -756,13 +757,31 @@ function planUnit(
  * keeps the event's duration, and EXDATEs (in the rule text or `exdates`)
  * leave their occurrence free.
  */
+/** Clamps stored travel time to the supported non-negative range in milliseconds. */
+function clampedTravelMs(value: number | undefined): number {
+  return (
+    Math.min(MAX_TRAVEL_MINUTES, Math.max(0, Math.floor(value ?? 0))) * MINUTE
+  );
+}
+
 function expandBusyEvents(input: SchedulerInput, horizonEnd: Date): Interval[] {
   const intervals: Interval[] = [];
   for (const event of input.busyEvents ?? []) {
     if (event.busy === false) continue;
+    const beforeMs = clampedTravelMs(event.travelBeforeMinutes);
+    const afterMs = clampedTravelMs(event.travelAfterMinutes);
     const add = (start: Date, end: Date) => {
-      if (end > input.now && start < horizonEnd && end > start) {
-        intervals.push({ start: start.getTime(), end: end.getTime() });
+      const blockedStart = new Date(start.getTime() - beforeMs);
+      const blockedEnd = new Date(end.getTime() + afterMs);
+      if (
+        blockedEnd > input.now &&
+        blockedStart < horizonEnd &&
+        blockedEnd > blockedStart
+      ) {
+        intervals.push({
+          start: blockedStart.getTime(),
+          end: blockedEnd.getTime(),
+        });
       }
     };
     if (!event.recurrenceRule) {
@@ -779,8 +798,8 @@ function expandBusyEvents(input: SchedulerInput, horizonEnd: Date): Interval[] {
         set.rule,
         event.start,
         input.timeZone,
-        new Date(input.now.getTime() - duration),
-        horizonEnd,
+        new Date(input.now.getTime() - duration - afterMs),
+        new Date(horizonEnd.getTime() + beforeMs),
         EVENT_FREQUENCIES
       )) {
         if (set.exInstants.has(occurrence.getTime())) continue;

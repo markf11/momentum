@@ -25,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 import { formatToLocalISOString, newDate } from "@/lib/date-utils";
+import { MAX_TRAVEL_MINUTES } from "@/lib/travel-time";
 import { cn } from "@/lib/utils";
 
 import { useCalendarStore } from "@/store/calendar";
@@ -122,6 +123,13 @@ function buildRecurrenceRule(freq: string, interval: number, byDay: string[]) {
   return rule;
 }
 
+/** Converts the travel-time input text into a clamped whole minute count. */
+function travelMinutesInput(value: string): number {
+  const parsed = parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return Math.min(MAX_TRAVEL_MINUTES, parsed);
+}
+
 function defaultCalendarId(
   feeds: Array<{ id: string; type: string; enabled: boolean }>,
   preferredId?: string
@@ -168,6 +176,12 @@ export function EventModal({
   );
   const [isAllDay, setIsAllDay] = useState(event?.allDay || false);
   const [isBusy, setIsBusy] = useState(event?.transparency !== "transparent");
+  const [travelBeforeMinutes, setTravelBeforeMinutes] = useState(
+    String(event?.travelBeforeMinutes ?? 0)
+  );
+  const [travelAfterMinutes, setTravelAfterMinutes] = useState(
+    String(event?.travelAfterMinutes ?? 0)
+  );
   const [isRecurring, setIsRecurring] = useState(event?.isRecurring || false);
   const [recurrenceFreq, setRecurrenceFreq] = useState("");
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
@@ -199,6 +213,8 @@ export function EventModal({
       );
       setIsAllDay(event?.allDay || false);
       setIsBusy(event?.transparency !== "transparent");
+      setTravelBeforeMinutes(String(event?.travelBeforeMinutes ?? 0));
+      setTravelAfterMinutes(String(event?.travelAfterMinutes ?? 0));
       setIsRecurring(event?.isRecurring || false);
       const { freq, interval, byDay } = parseRecurrenceRule(
         event?.recurrenceRule
@@ -257,6 +273,12 @@ export function EventModal({
               recurrenceByDay
             )
           : undefined,
+        ...(feed.type === "LOCAL"
+          ? {
+              travelBeforeMinutes: travelMinutesInput(travelBeforeMinutes),
+              travelAfterMinutes: travelMinutesInput(travelAfterMinutes),
+            }
+          : {}),
         isMaster: false,
       };
 
@@ -375,6 +397,7 @@ export function EventModal({
     );
   };
 
+  //todo: preserve travel-time metadata when provider events are synced or recreated, then expose travel time for external events too.
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -500,15 +523,55 @@ export function EventModal({
 
             {feeds.find((feed) => feed.id === selectedFeedId)?.type ===
               "LOCAL" && (
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="busy-event"
-                  checked={isBusy}
-                  onCheckedChange={(checked) => setIsBusy(checked as boolean)}
-                />
-                <Label htmlFor="busy-event" className="text-sm">
-                  Busy (block auto-scheduled tasks)
-                </Label>
+              <div className="space-y-3">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="busy-event"
+                    checked={isBusy}
+                    onCheckedChange={(checked) => setIsBusy(checked as boolean)}
+                  />
+                  <Label htmlFor="busy-event" className="text-sm">
+                    Busy (block auto-scheduled tasks)
+                  </Label>
+                </div>
+                {!isAllDay && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="travel-before">
+                        Travel before (minutes)
+                      </Label>
+                      <Input
+                        type="number"
+                        id="travel-before"
+                        min="0"
+                        max={MAX_TRAVEL_MINUTES}
+                        step="5"
+                        value={travelBeforeMinutes}
+                        onChange={(e) => setTravelBeforeMinutes(e.target.value)}
+                        disabled={!isBusy}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="travel-after">
+                        Travel after (minutes)
+                      </Label>
+                      <Input
+                        type="number"
+                        id="travel-after"
+                        min="0"
+                        max={MAX_TRAVEL_MINUTES}
+                        step="5"
+                        value={travelAfterMinutes}
+                        onChange={(e) => setTravelAfterMinutes(e.target.value)}
+                        disabled={!isBusy}
+                      />
+                    </div>
+                    <p className="col-span-2 text-xs text-muted-foreground">
+                      Blocks task scheduling around the event without changing
+                      its visible start or end.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
@@ -651,6 +714,8 @@ export function EventModal({
     setEndDate(newDate(Date.now() + 3600000));
     setIsAllDay(false);
     setIsBusy(true);
+    setTravelBeforeMinutes("0");
+    setTravelAfterMinutes("0");
     setIsRecurring(false);
     setRecurrenceFreq("");
     setRecurrenceInterval(1);

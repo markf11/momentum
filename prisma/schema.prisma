@@ -150,6 +150,8 @@ model CalendarEvent {
   allDay          Boolean      @default(false)
   status          String?
   transparency    String? // Provider-normalized free/busy value: opaque or transparent
+  travelBeforeMinutes Int          @default(0) // Minutes blocked before the event for travel
+  travelAfterMinutes  Int          @default(0) // Minutes blocked after the event for travel
   sequence        Int?
   created         DateTime?
   lastModified    DateTime?

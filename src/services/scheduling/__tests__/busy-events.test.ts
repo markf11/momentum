@@ -15,6 +15,8 @@ function row(overrides: Partial<BusyEventRow> = {}): BusyEventRow {
     masterEventId: null,
     status: null,
     transparency: null,
+    travelBeforeMinutes: 0,
+    travelAfterMinutes: 0,
     allDay: false,
     ...overrides,
   };
@@ -95,9 +97,9 @@ describe("toBusyEvents", () => {
   });
 
   it("marks transparent events as free time", () => {
-    expect(
-      toBusyEvents([row({ transparency: "transparent" })])[0].busy
-    ).toBe(false);
+    expect(toBusyEvents([row({ transparency: "transparent" })])[0].busy).toBe(
+      false
+    );
   });
 
   it("treats legacy Outlook free rows as free time", () => {
@@ -108,6 +110,22 @@ describe("toBusyEvents", () => {
     expect(toBusyEvents([row({ transparency: "opaque" })])[0].busy).toBe(
       undefined
     );
+  });
+
+  it("passes non-zero travel time to the scheduler", () => {
+    expect(
+      toBusyEvents([
+        row({ travelBeforeMinutes: 15, travelAfterMinutes: 30 }),
+      ])[0]
+    ).toMatchObject({
+      travelBeforeMinutes: 15,
+      travelAfterMinutes: 30,
+    });
+  });
+
+  it("omits zero travel time", () => {
+    expect(toBusyEvents([row()])[0]).not.toHaveProperty("travelBeforeMinutes");
+    expect(toBusyEvents([row()])[0]).not.toHaveProperty("travelAfterMinutes");
   });
 
   it("expands a master whose instances were not stored", () => {
