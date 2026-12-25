@@ -2,7 +2,7 @@
 
 - [x] Add rate-limit persistence and helper
 - [x] Apply rate limits to public booking endpoints
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Booking buffer milestone
 
