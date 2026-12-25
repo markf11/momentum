@@ -67,9 +67,13 @@ function defaultWorkWeek() {
  */
 export async function availabilityForBookingLink(
   link: BookingLinkWithSchedule,
-  now = newDate()
+  now = newDate(),
+  options: { excludeBookingId?: string; durationMinutes?: number } = {}
 ): Promise<BookingSlot[]> {
   const userId = link.userId;
+  const bookingExclusion = options.excludeBookingId
+    ? { id: { not: options.excludeBookingId } }
+    : {};
   const [
     autoSettings,
     userSettings,
@@ -99,11 +103,19 @@ export async function availabilityForBookingLink(
       where: { feed: { userId, enabled: true } },
     }),
     prisma.booking.findMany({
-      where: { link: { userId }, eventId: { not: null } },
+      where: {
+        link: { userId },
+        eventId: { not: null },
+        ...bookingExclusion,
+      },
       select: { event: true },
     }),
     prisma.booking.findMany({
-      where: { linkId: link.id, eventId: { not: null } },
+      where: {
+        linkId: link.id,
+        eventId: { not: null },
+        ...bookingExclusion,
+      },
       select: { start: true },
     }),
     prisma.calendarFeed.findMany({
@@ -160,6 +172,6 @@ export async function availabilityForBookingLink(
       timeZone: userSettings?.timeZone || "UTC",
       horizonDays: link.horizonDays,
     }),
-    link.durationMinutes
+    options.durationMinutes ?? link.durationMinutes
   ).filter((slot) => !bookedStarts.has(slot.start.getTime()));
 }

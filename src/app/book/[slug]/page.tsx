@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,8 @@ export default function PublicBookingPage() {
     start: string;
     end: string;
     title: string;
+    managePath?: string;
+    emailSent?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -164,6 +167,16 @@ export default function PublicBookingPage() {
             <p className="text-sm text-muted-foreground">
               The host can see this booking on their Momentum calendar.
             </p>
+            <p className="text-sm text-muted-foreground">
+              {confirmed.emailSent
+                ? "A confirmation email with a management link has been sent."
+                : "Save the management link if you need to cancel or reschedule."}
+            </p>
+            {confirmed.managePath && (
+              <Button asChild className="mt-2">
+                <Link href={confirmed.managePath}>Manage booking</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       </main>
