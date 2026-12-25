@@ -130,8 +130,8 @@ The Motion model:
 - **Bookings are commitments:** once created, a booking's event blocks task scheduling even if its feed is disabled or omitted from "calendars to consider". Deleting that local event releases the time and acts as a local cancellation, without guest notification.
 - **Concurrency:** public booking writes take a per-host transaction lock and reject overlapping bookings, including across different links.
 - **Management:** bookings created after the lifecycle feature carry a high-entropy management token. Guests can cancel or reschedule through that capability link; rescheduling preserves the original duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Legacy rows without tokens are not manageable. The current booking time is not offered as a new slot, and a stale concurrent reschedule loses with a conflict rather than overwriting the newer time.
-- **Email:** guest confirmation, management-link reschedule, and management-link cancellation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking action. Repeated cancellations do not send duplicate email. Host email notifications are deferred.
-- **Deferred:** host email notifications, buffers, CAPTCHA/rate limiting, and external-provider event push.
+- **Email:** guest confirmation, management-link reschedule, and management-link cancellation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking action. Repeated cancellations do not send duplicate email. Hosts with an account email also receive optional create/reschedule/cancel notifications, gated by the existing emailNotifications and event invite/update/cancellation preferences.
+- **Deferred:** buffers, CAPTCHA/rate limiting, and external-provider event push.
 
 ## Build order (agreed)
 

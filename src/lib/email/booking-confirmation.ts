@@ -5,6 +5,9 @@ import {
   getBookingCancellationTemplate,
   getBookingConfirmationTemplate,
   getBookingRescheduledTemplate,
+  getHostBookingCancellationTemplate,
+  getHostBookingCreatedTemplate,
+  getHostBookingRescheduledTemplate,
 } from "./templates/booking-confirmation";
 
 const LOG_SOURCE = "BookingEmail";
@@ -21,8 +24,17 @@ interface SendBookingManageEmailProps extends BookingEmailProps {
   manageUrl: string;
 }
 
+interface HostBookingEmailProps extends BookingEmailProps {
+  hostEmail: string;
+  note?: string | null;
+}
+
+interface HostBookingRescheduledEmailProps extends HostBookingEmailProps {
+  previousStart: Date;
+}
+
 interface SendBookingEmailProps {
-  guestEmail: string;
+  recipientEmail: string;
   subject: string;
   html: string;
   text: string;
@@ -40,8 +52,12 @@ function formattedBookingTime(start: Date, timeZone: string): string {
   );
 }
 
+function noteText(note?: string | null): string {
+  return note ? `\n\nGuest note:\n${note}` : "";
+}
+
 async function sendBookingEmail({
-  guestEmail,
+  recipientEmail,
   subject,
   html,
   text,
@@ -50,7 +66,7 @@ async function sendBookingEmail({
     if (!process.env.RESEND_API_KEY) {
       logger.info(
         "Booking email skipped because RESEND_API_KEY is not configured",
-        { guestEmail, subject },
+        { recipientEmail, subject },
         LOG_SOURCE
       );
       return false;
@@ -60,7 +76,7 @@ async function sendBookingEmail({
     const { EmailService } = await import("./email-service.open");
     await EmailService.sendEmail({
       from: EmailService.formatSender("Momentum"),
-      to: guestEmail,
+      to: recipientEmail,
       subject,
       html,
       text,
@@ -71,7 +87,7 @@ async function sendBookingEmail({
       "Failed to send booking email",
       {
         error: error instanceof Error ? error.message : "Unknown error",
-        guestEmail,
+        recipientEmail,
         subject,
       },
       LOG_SOURCE
@@ -81,17 +97,17 @@ async function sendBookingEmail({
 }
 
 async function sendPreparedBookingEmail(
-  guestEmail: string,
-  prepare: () => Omit<SendBookingEmailProps, "guestEmail">
+  recipientEmail: string,
+  prepare: () => Omit<SendBookingEmailProps, "recipientEmail">
 ): Promise<boolean> {
   try {
-    return await sendBookingEmail({ guestEmail, ...prepare() });
+    return await sendBookingEmail({ recipientEmail, ...prepare() });
   } catch (error) {
     logger.error(
       "Failed to prepare booking email",
       {
         error: error instanceof Error ? error.message : "Unknown error",
-        guestEmail,
+        recipientEmail,
       },
       LOG_SOURCE
     );
@@ -174,6 +190,99 @@ export async function sendBookingCancellationEmail({
         formattedStart,
       }),
       text: `Your booking for ${title} at ${formattedStart} has been cancelled.`,
+    };
+  });
+}
+
+/**
+ * Sends an optional host notification for a newly created booking. Returns
+ * false instead of throwing when email is unavailable or preparation fails.
+ */
+export async function sendHostBookingCreatedEmail({
+  hostEmail,
+  guestName,
+  guestEmail,
+  title,
+  start,
+  timeZone,
+  note,
+}: HostBookingEmailProps): Promise<boolean> {
+  return sendPreparedBookingEmail(hostEmail, () => {
+    const formattedStart = formattedBookingTime(start, timeZone);
+    return {
+      subject: `New booking: ${subjectSafe(title)}`,
+      html: getHostBookingCreatedTemplate({
+        guestName,
+        guestEmail,
+        title,
+        formattedStart,
+        note,
+      }),
+      text: `${guestName} <${guestEmail}> booked ${title} for ${formattedStart}.${noteText(note)}`,
+    };
+  });
+}
+
+/**
+ * Sends an optional host notification after a guest reschedules a booking.
+ * Returns false instead of throwing when email is unavailable or preparation fails.
+ */
+export async function sendHostBookingRescheduledEmail({
+  hostEmail,
+  guestName,
+  guestEmail,
+  title,
+  start,
+  previousStart,
+  timeZone,
+  note,
+}: HostBookingRescheduledEmailProps): Promise<boolean> {
+  return sendPreparedBookingEmail(hostEmail, () => {
+    const formattedStart = formattedBookingTime(start, timeZone);
+    const formattedPreviousStart = formattedBookingTime(
+      previousStart,
+      timeZone
+    );
+    return {
+      subject: `Booking rescheduled: ${subjectSafe(title)}`,
+      html: getHostBookingRescheduledTemplate({
+        guestName,
+        guestEmail,
+        title,
+        formattedStart,
+        formattedPreviousStart,
+        note,
+      }),
+      text: `${guestName} <${guestEmail}> rescheduled ${title} from ${formattedPreviousStart} to ${formattedStart}.${noteText(note)}`,
+    };
+  });
+}
+
+/**
+ * Sends an optional host notification after a guest cancels a booking.
+ * Returns false instead of throwing when email is unavailable or preparation fails.
+ */
+export async function sendHostBookingCancellationEmail({
+  hostEmail,
+  guestName,
+  guestEmail,
+  title,
+  start,
+  timeZone,
+  note,
+}: HostBookingEmailProps): Promise<boolean> {
+  return sendPreparedBookingEmail(hostEmail, () => {
+    const formattedStart = formattedBookingTime(start, timeZone);
+    return {
+      subject: `Booking cancelled: ${subjectSafe(title)}`,
+      html: getHostBookingCancellationTemplate({
+        guestName,
+        guestEmail,
+        title,
+        formattedStart,
+        note,
+      }),
+      text: `${guestName} <${guestEmail}> cancelled ${title} at ${formattedStart}.${noteText(note)}`,
     };
   });
 }

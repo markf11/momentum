@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 
 import { availabilityForBookingLink } from "@/lib/booking-availability";
+import { hostBookingNotificationEnabled } from "@/lib/booking-notification-preferences";
 import { newDate } from "@/lib/date-utils";
 import {
   sendBookingCancellationEmail,
   sendBookingRescheduledEmail,
+  sendHostBookingCancellationEmail,
+  sendHostBookingRescheduledEmail,
 } from "@/lib/email/booking-confirmation";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -194,18 +197,49 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         );
       }
       requestReplan(booking.link.userId);
-      const userSettings = await prisma.userSettings.findUnique({
-        where: { userId: booking.link.userId },
-        select: { timeZone: true },
-      });
-      const emailSent = await sendBookingRescheduledEmail({
-        guestName: booking.guestName,
-        guestEmail: booking.guestEmail,
-        title: booking.link.title,
-        start: updated.start,
-        timeZone: userSettings?.timeZone || "UTC",
-        manageUrl: manageUrlFor(request, token),
-      });
+      const [userSettings, host, notificationSettings] = await Promise.all([
+        prisma.userSettings.findUnique({
+          where: { userId: booking.link.userId },
+          select: { timeZone: true },
+        }),
+        prisma.user.findUnique({
+          where: { id: booking.link.userId },
+          select: { email: true },
+        }),
+        prisma.notificationSettings.findUnique({
+          where: { userId: booking.link.userId },
+          select: {
+            emailNotifications: true,
+            eventInvites: true,
+            eventUpdates: true,
+            eventCancellations: true,
+          },
+        }),
+      ]);
+      const timeZone = userSettings?.timeZone || "UTC";
+      const [emailSent] = await Promise.all([
+        sendBookingRescheduledEmail({
+          guestName: booking.guestName,
+          guestEmail: booking.guestEmail,
+          title: booking.link.title,
+          start: updated.start,
+          timeZone,
+          manageUrl: manageUrlFor(request, token),
+        }),
+        host?.email &&
+        hostBookingNotificationEnabled(notificationSettings, "rescheduled")
+          ? sendHostBookingRescheduledEmail({
+              hostEmail: host.email,
+              guestName: booking.guestName,
+              guestEmail: booking.guestEmail,
+              title: booking.link.title,
+              start: updated.start,
+              previousStart: booking.start,
+              timeZone,
+              note: booking.note,
+            })
+          : Promise.resolve(false),
+      ]);
       return NextResponse.json({
         booking: {
           id: booking.id,
@@ -276,17 +310,47 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ cancelled: true, alreadyCancelled: true });
     }
     requestReplan(booking.link.userId);
-    const userSettings = await prisma.userSettings.findUnique({
-      where: { userId: booking.link.userId },
-      select: { timeZone: true },
-    });
-    const emailSent = await sendBookingCancellationEmail({
-      guestName: booking.guestName,
-      guestEmail: booking.guestEmail,
-      title: booking.link.title,
-      start: booking.start,
-      timeZone: userSettings?.timeZone || "UTC",
-    });
+    const [userSettings, host, notificationSettings] = await Promise.all([
+      prisma.userSettings.findUnique({
+        where: { userId: booking.link.userId },
+        select: { timeZone: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: booking.link.userId },
+        select: { email: true },
+      }),
+      prisma.notificationSettings.findUnique({
+        where: { userId: booking.link.userId },
+        select: {
+          emailNotifications: true,
+          eventInvites: true,
+          eventUpdates: true,
+          eventCancellations: true,
+        },
+      }),
+    ]);
+    const timeZone = userSettings?.timeZone || "UTC";
+    const [emailSent] = await Promise.all([
+      sendBookingCancellationEmail({
+        guestName: booking.guestName,
+        guestEmail: booking.guestEmail,
+        title: booking.link.title,
+        start: booking.start,
+        timeZone,
+      }),
+      host?.email &&
+      hostBookingNotificationEnabled(notificationSettings, "cancelled")
+        ? sendHostBookingCancellationEmail({
+            hostEmail: host.email,
+            guestName: booking.guestName,
+            guestEmail: booking.guestEmail,
+            title: booking.link.title,
+            start: booking.start,
+            timeZone,
+            note: booking.note,
+          })
+        : Promise.resolve(false),
+    ]);
     return NextResponse.json({ cancelled: true, emailSent });
   } catch (error) {
     logger.error(

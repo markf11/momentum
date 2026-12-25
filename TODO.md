@@ -1,3 +1,9 @@
+# Host booking notification milestone
+
+- [x] Implement host booking email helpers and templates
+- [x] Send host emails from public booking and manage APIs
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+
 # Booking notification milestone
 
 - [x] Implement reschedule and cancellation email helpers and templates

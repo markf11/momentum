@@ -7,8 +7,12 @@ import {
   validBookingEmail,
   validGuestName,
 } from "@/lib/booking-links";
+import { hostBookingNotificationEnabled } from "@/lib/booking-notification-preferences";
 import { newDate } from "@/lib/date-utils";
-import { sendBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
+import {
+  sendBookingConfirmationEmail,
+  sendHostBookingCreatedEmail,
+} from "@/lib/email/booking-confirmation";
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -115,11 +119,24 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const [feed, userSettings] = await Promise.all([
+    const [feed, userSettings, host, notificationSettings] = await Promise.all([
       ensureLocalCalendar(link.userId),
       prisma.userSettings.findUnique({
         where: { userId: link.userId },
         select: { timeZone: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: link.userId },
+        select: { email: true },
+      }),
+      prisma.notificationSettings.findUnique({
+        where: { userId: link.userId },
+        select: {
+          emailNotifications: true,
+          eventInvites: true,
+          eventUpdates: true,
+          eventCancellations: true,
+        },
       }),
     ]);
     const manageToken = generateBookingManageToken();
@@ -179,14 +196,29 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         });
       });
       requestReplan(link.userId);
-      const emailSent = await sendBookingConfirmationEmail({
-        guestName,
-        guestEmail,
-        title: link.title,
-        start,
-        timeZone: userSettings?.timeZone || "UTC",
-        manageUrl,
-      });
+      const timeZone = userSettings?.timeZone || "UTC";
+      const [emailSent] = await Promise.all([
+        sendBookingConfirmationEmail({
+          guestName,
+          guestEmail,
+          title: link.title,
+          start,
+          timeZone,
+          manageUrl,
+        }),
+        host?.email &&
+        hostBookingNotificationEnabled(notificationSettings, "created")
+          ? sendHostBookingCreatedEmail({
+              hostEmail: host.email,
+              guestName,
+              guestEmail,
+              title: link.title,
+              start,
+              timeZone,
+              note,
+            })
+          : Promise.resolve(false),
+      ]);
       return NextResponse.json(
         {
           booking: {

@@ -11,6 +11,19 @@ export interface BookingCancellationTemplateInput {
   formattedStart: string;
 }
 
+export interface HostBookingTemplateInput {
+  guestName: string;
+  guestEmail: string;
+  title: string;
+  formattedStart: string;
+  note?: string | null;
+}
+
+export interface HostBookingRescheduledTemplateInput
+  extends HostBookingTemplateInput {
+  formattedPreviousStart: string;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -24,6 +37,28 @@ function manageButton(manageUrl: string): string {
   return `<a href="${manageUrl}" style="display: inline-block; background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0;">Manage booking</a>
     <p>If the button above doesn&apos;t work, copy and paste this link into your browser:</p>
     <p style="word-break: break-all; color: #4F46E5;">${manageUrl}</p>`;
+}
+
+function hostBookingDetails({
+  guestName,
+  guestEmail,
+  title,
+  formattedStart,
+  note,
+}: HostBookingTemplateInput): string {
+  const safeGuestName = escapeHtml(guestName);
+  const safeGuestEmail = escapeHtml(guestEmail);
+  const safeTitle = escapeHtml(title);
+  const noteHtml = note
+    ? `<p><strong>Guest note:</strong></p><p style="white-space: pre-line;">${escapeHtml(note)}</p>`
+    : "";
+
+  return `
+    <p><strong>${safeGuestName}</strong> (${safeGuestEmail})</p>
+    <p>Booking: <strong>${safeTitle}</strong></p>
+    <p>Time: ${formattedStart}</p>
+    ${noteHtml}
+  `;
 }
 
 /** Builds the HTML template for a booking confirmation email. */
@@ -77,6 +112,39 @@ export function getBookingCancellationTemplate({
     <h1>Booking cancelled</h1>
     <p>Hi ${safeGuestName},</p>
     <p>Your booking for <strong>${safeTitle}</strong> at ${formattedStart} has been cancelled.</p>
+    <p>This time has been released.</p>
+  `;
+}
+
+/** Builds the HTML template for a host notification about a new booking. */
+export function getHostBookingCreatedTemplate(
+  input: HostBookingTemplateInput
+): string {
+  return `
+    <h1>New booking</h1>
+    ${hostBookingDetails(input)}
+  `;
+}
+
+/** Builds the HTML template for a host notification about a rescheduled booking. */
+export function getHostBookingRescheduledTemplate({
+  formattedPreviousStart,
+  ...input
+}: HostBookingRescheduledTemplateInput): string {
+  return `
+    <h1>Booking rescheduled</h1>
+    <p>Previous time: ${formattedPreviousStart}</p>
+    ${hostBookingDetails(input)}
+  `;
+}
+
+/** Builds the HTML template for a host notification about a cancelled booking. */
+export function getHostBookingCancellationTemplate(
+  input: HostBookingTemplateInput
+): string {
+  return `
+    <h1>Booking cancelled</h1>
+    ${hostBookingDetails(input)}
     <p>This time has been released.</p>
   `;
 }
