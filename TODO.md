@@ -1,3 +1,11 @@
+# Booking links milestone
+
+- [x] Add booking link and booking persistence with migration
+- [x] Generate public availability from booking hours and busy calendars
+- [x] Add authenticated booking-link APIs and public booking API
+- [x] Add booking-link management settings UI and public booking page
+- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+
 # Flexible recurrence milestone
 
 - [x] Persist flexible cadence settings and completion counts for recurring tasks

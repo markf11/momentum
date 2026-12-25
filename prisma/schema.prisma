@@ -90,6 +90,7 @@ model User {
   dataSettings         DataSettings?
   tasks                Task[]
   workSchedules        WorkSchedule[]
+  bookingLinks         BookingLink[]
   scheduledBlocks      ScheduledBlock[]
   projects             Project[]
   connectedAccounts    ConnectedAccount[]
@@ -166,6 +167,7 @@ model CalendarEvent {
   masterEvent      CalendarEvent?  @relation("EventInstances", fields: [masterEventId], references: [id], onDelete: Cascade)
   instances        CalendarEvent[] @relation("EventInstances")
   recurringEventId String? // Google Calendar's recurring event ID
+  bookings         Booking[]
 
   @@index([feedId])
   @@index([start, end])
@@ -208,11 +210,47 @@ model WorkSchedule {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   tasks     Task[]
+  bookingLinks BookingLink[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([userId, name])
   @@index([userId])
+}
+
+model BookingLink {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  slug            String        @unique
+  durationMinutes Int
+  horizonDays     Int           @default(14)
+  workScheduleId  String?
+  workSchedule    WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
+  active          Boolean       @default(true)
+  bookings        Booking[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([userId])
+}
+
+model Booking {
+  id         String         @id @default(cuid())
+  linkId     String
+  link       BookingLink    @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  guestName  String
+  guestEmail String
+  note       String?
+  start      DateTime
+  end        DateTime
+  eventId    String?        @unique
+  event      CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([linkId, start])
 }
 
 model Task {

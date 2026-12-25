@@ -1,0 +1,159 @@
+import { availabilityForBookingLink } from "@/lib/booking-availability";
+import { ensureLocalCalendar } from "@/lib/local-calendar";
+import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
+
+jest.mock("@/lib/booking-availability", () => ({
+  availabilityForBookingLink: jest.fn(),
+}));
+jest.mock("@/lib/local-calendar", () => ({ ensureLocalCalendar: jest.fn() }));
+jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
+
+const tx = {
+  $executeRaw: jest.fn(),
+  calendarEvent: { create: jest.fn() },
+  booking: { create: jest.fn(), findFirst: jest.fn() },
+};
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    bookingLink: { findFirst: jest.fn() },
+    $transaction: jest.fn(),
+  },
+}));
+
+const mockFindFirst = jest.mocked(prisma.bookingLink.findFirst);
+const mockTransaction = jest.mocked(prisma.$transaction);
+const mockAvailability = jest.mocked(availabilityForBookingLink);
+const mockEnsureLocalCalendar = jest.mocked(ensureLocalCalendar);
+const mockRequestReplan = jest.mocked(requestReplan);
+
+const link = {
+  id: "link-1",
+  userId: "user-1",
+  title: "Intro call",
+  durationMinutes: 30,
+  horizonDays: 14,
+  active: true,
+  workSchedule: null,
+};
+
+function jsonRequest(body: unknown) {
+  return {
+    json: async () => body,
+    url: "http://localhost/api/book/slug-1",
+  } as never;
+}
+
+function assertResponse<T>(response: T | undefined): T {
+  if (response == null) throw new Error("expected a route response");
+  return response;
+}
+
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFindFirst.mockResolvedValue(link as never);
+  mockAvailability.mockResolvedValue([
+    {
+      start: new Date("2027-03-08T14:00:00Z"),
+      end: new Date("2027-03-08T14:30:00Z"),
+    },
+  ] as never);
+  mockEnsureLocalCalendar.mockResolvedValue({ id: "feed-1" } as never);
+  tx.$executeRaw.mockResolvedValue(1 as never);
+  tx.booking.findFirst.mockResolvedValue(null as never);
+  tx.calendarEvent.create.mockResolvedValue({ id: "event-1" } as never);
+  tx.booking.create.mockResolvedValue({
+    id: "booking-1",
+    start: new Date("2027-03-08T14:00:00Z"),
+    end: new Date("2027-03-08T14:30:00Z"),
+  } as never);
+  mockTransaction.mockImplementation((async (callback: unknown) =>
+    (callback as (transaction: typeof tx) => unknown)(tx)) as never);
+});
+
+describe("public booking route", () => {
+  it("books an available slot without requiring a note", async () => {
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          start: "2027-03-08T14:00:00.000Z",
+          guestName: "Guest",
+          guestEmail: "guest@example.com",
+        }),
+        params("slug-1")
+      )
+    );
+
+    expect(response.status).toBe(201);
+    expect(tx.calendarEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        feedId: "feed-1",
+        transparency: "opaque",
+        start: new Date("2027-03-08T14:00:00Z"),
+        end: new Date("2027-03-08T14:30:00Z"),
+      }),
+    });
+    expect(tx.$executeRaw).toHaveBeenCalled();
+    expect(tx.booking.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        eventId: { not: null },
+      }),
+      select: { id: true },
+    });
+    expect(tx.booking.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        linkId: "link-1",
+        guestName: "Guest",
+        guestEmail: "guest@example.com",
+        note: null,
+        eventId: "event-1",
+      }),
+    });
+    expect(mockRequestReplan).toHaveBeenCalledWith("user-1");
+  });
+
+  it("rejects a concurrent overlapping booking inside the transaction", async () => {
+    tx.booking.findFirst.mockResolvedValueOnce({
+      id: "existing-booking",
+    } as never);
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          guestName: "Guest",
+          guestEmail: "guest@example.com",
+          start: "2027-03-08T14:00:00Z",
+        }),
+        params("slug-1")
+      )
+    );
+
+    expect(response.status).toBe(409);
+    expect(tx.calendarEvent.create).not.toHaveBeenCalled();
+    expect(tx.booking.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a slot that is not currently available", async () => {
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          start: "2027-03-08T15:00:00.000Z",
+          guestName: "Guest",
+          guestEmail: "guest@example.com",
+        }),
+        params("slug-1")
+      )
+    );
+
+    expect(response.status).toBe(409);
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+});

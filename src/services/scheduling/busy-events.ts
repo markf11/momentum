@@ -27,6 +27,22 @@ function isSeries(row: BusyEventRow): boolean {
   return Boolean(row.recurrenceRule) && (row.isRecurring || row.isMaster);
 }
 
+/** Merges event rows by id, preserving the first occurrence. */
+export function mergeEventsById<T extends { id: string }>(
+  primary: readonly T[],
+  additional: readonly T[]
+): T[] {
+  const seen = new Set(primary.map((row) => row.id));
+  return [
+    ...primary,
+    ...additional.filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    }),
+  ];
+}
+
 /** Removes synced copies of Momentum-pushed task blocks from busy time. */
 export function withoutPushedEventEchoes<
   T extends { externalEventId: string | null },

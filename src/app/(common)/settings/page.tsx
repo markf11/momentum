@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 
 import { AccountManager } from "@/components/settings/AccountManager";
 import { AutoScheduleSettings } from "@/components/settings/AutoScheduleSettings";
+import { BookingLinksSettings } from "@/components/settings/BookingLinksSettings";
 import { CalendarSettings } from "@/components/settings/CalendarSettings";
 import { ImportExportSettings } from "@/components/settings/ImportExportSettings";
 import { LogViewer } from "@/components/settings/LogViewer";
@@ -45,6 +46,7 @@ type SettingsTab =
   | "user"
   | "calendar"
   | "auto-schedule"
+  | "booking"
   | "system"
   | "task-sync"
   | "logs"
@@ -70,6 +72,7 @@ export default function SettingsPage() {
       { id: "user", label: "User" },
       { id: "calendar", label: "Calendar" },
       { id: "auto-schedule", label: "Auto-Schedule" },
+      { id: "booking", label: "Booking" },
       { id: "task-sync", label: "Task Sync" },
       { id: "notifications", label: "Notifications" },
       { id: "import-export", label: "Import/Export" },
@@ -112,6 +115,7 @@ export default function SettingsPage() {
         "user",
         "calendar",
         "auto-schedule",
+        "booking",
         "task-sync",
         "system",
         "logs",
@@ -187,6 +191,8 @@ export default function SettingsPage() {
         return <CalendarSettings />;
       case "auto-schedule":
         return <AutoScheduleSettings />;
+      case "booking":
+        return <BookingLinksSettings />;
       case "task-sync":
         return <TaskSyncSettings />;
       case "notifications":

@@ -13,6 +13,7 @@ const publicRoutes = [
   "/auth/error",
   "/api/auth/register",
   "/beta",
+  "/book",
   "/terms",
   "/privacy",
   "/subscription/lifetime/success",
