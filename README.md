@@ -16,7 +16,8 @@ Motion's core scheduler is a set of deterministic rules, yet it costs $29–49/m
 - **Rolling 31-day window.** A task with no room anywhere in it is flagged *can't fit*.
 - **Drag = lock.** A task you move by hand stays put; everything else re-plans around it.
 - **Re-plans on every change**, debounced, inside the app — no extra services.
-- Work hours per weekday plus optional named schedules per task, an optional break rule, one timezone per user (DST-safe), simple recurring tasks.
+- Work hours per weekday plus optional named schedules per task, an optional break rule, and one timezone per user (DST-safe).
+- Recurrence: fixed RRULE cadences plus flexible "3 times per week/month" cadences. Flexible instances can use any distinct day in their period, are due at the end of that week or month, and completions reduce the current period's remaining count.
 - Dependencies: a non-recurring task can be blocked by other non-recurring tasks and starts only after they finish. Completed or deleted blockers are satisfied; blockers that cannot be scheduled surface a blocked warning.
 - Travel time: local events can block extra time before and after the visible event for travel, including on recurring occurrences.
 
@@ -25,7 +26,7 @@ The full set of design decisions is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 ## Roadmap
 
 - **Now:** standalone calendar inside the web app — local events and tasks, new scheduler, "Needs attention" view.
-- **Later:** Google Calendar sync (events two-way, tasks one-way out as blocks), flexible recurring cadences ("3× a week, any days"), other providers.
+- **Later:** Google Calendar sync hardening (events two-way, tasks one-way out as blocks), booking links and availability sharing, other providers.
 
 ## Running locally
 

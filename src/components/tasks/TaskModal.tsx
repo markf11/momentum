@@ -121,7 +121,14 @@ export function TaskModal({
     initialProjectId || task?.projectId
   );
   const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrenceMode, setRecurrenceMode] = useState<"fixed" | "flexible">(
+    "fixed"
+  );
   const [recurrenceRule, setRecurrenceRule] = useState<string | undefined>();
+  const [recurrenceCadenceCount, setRecurrenceCadenceCount] = useState("1");
+  const [recurrenceCadenceUnit, setRecurrenceCadenceUnit] = useState<
+    "week" | "month"
+  >("week");
   const [isAutoScheduled, setIsAutoScheduled] = useState(
     task?.isAutoScheduled || false
   );
@@ -154,7 +161,10 @@ export function TaskModal({
     setNewTagColor("#E5E7EB");
     setProjectId(initialProjectId ?? null);
     setIsRecurring(false);
+    setRecurrenceMode("fixed");
     setRecurrenceRule(undefined);
+    setRecurrenceCadenceCount("1");
+    setRecurrenceCadenceUnit("week");
     setIsAutoScheduled(true);
     setScheduleLocked(false);
     setPriority(null);
@@ -200,7 +210,14 @@ export function TaskModal({
       setSelectedTagIds(task.tags.map((t) => t.id));
       setProjectId(task.projectId || null);
       setIsRecurring(task.isRecurring);
+      setRecurrenceMode(
+        task.recurrenceMode === "flexible" ? "flexible" : "fixed"
+      );
       setRecurrenceRule(task.recurrenceRule || undefined);
+      setRecurrenceCadenceCount(task.recurrenceCadenceCount?.toString() || "1");
+      setRecurrenceCadenceUnit(
+        task.recurrenceCadenceUnit === "month" ? "month" : "week"
+      );
       setIsAutoScheduled(task.isAutoScheduled);
       setScheduleLocked(task.scheduleLocked);
       setPriority(task.priority || null);
@@ -261,7 +278,10 @@ export function TaskModal({
         startDate: startDate || null,
         duration: durationMinutes,
         minChunkMinutes: minChunkMinutes ? parseInt(minChunkMinutes, 10) : null,
-        hardDeadline: Boolean(dueDate) && hardDeadline,
+        hardDeadline:
+          (Boolean(dueDate) ||
+            (isRecurring && recurrenceMode === "flexible")) &&
+          hardDeadline,
         energyLevel: energyLevel || undefined,
         preferredTime: preferredTime || undefined,
         workScheduleId,
@@ -269,7 +289,19 @@ export function TaskModal({
         tagIds: selectedTagIds,
         projectId: projectId,
         isRecurring,
-        recurrenceRule: isRecurring ? recurrenceRule : undefined,
+        recurrenceMode: isRecurring ? recurrenceMode : null,
+        recurrenceRule:
+          isRecurring && recurrenceMode === "fixed"
+            ? recurrenceRule
+            : undefined,
+        recurrenceCadenceCount:
+          isRecurring && recurrenceMode === "flexible"
+            ? parseInt(recurrenceCadenceCount, 10) || 1
+            : null,
+        recurrenceCadenceUnit:
+          isRecurring && recurrenceMode === "flexible"
+            ? recurrenceCadenceUnit
+            : null,
         isAutoScheduled,
         scheduleLocked,
         // D6: four levels; an unset priority is treated as Low.
@@ -301,6 +333,8 @@ export function TaskModal({
     }
   };
 
+  const hasFlexibleDeadline = isRecurring && recurrenceMode === "flexible";
+  const hasDeadline = Boolean(dueDate) || hasFlexibleDeadline;
   const dependencyCandidates = availableTasks.filter(
     (candidate) =>
       candidate.id !== task?.id &&
@@ -382,7 +416,9 @@ export function TaskModal({
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                Optional time; otherwise due by end of day
+                {hasFlexibleDeadline
+                  ? "Not used; flexible instances are due at the period end"
+                  : "Optional time; otherwise due by end of day"}
               </p>
             </div>
 
@@ -432,14 +468,16 @@ export function TaskModal({
               <div className="flex h-9 items-center gap-2">
                 <Switch
                   id="hardDeadline"
-                  checked={Boolean(dueDate) && hardDeadline}
+                  checked={hasDeadline && hardDeadline}
                   onCheckedChange={setHardDeadline}
-                  disabled={!dueDate}
+                  disabled={!hasDeadline}
                 />
                 <span className="text-xs text-muted-foreground">
                   {dueDate
-                    ? "Flag as past due if it can't finish in time"
-                    : "Set a due date first"}
+                    ? "Flag as past due if it cannot finish in time"
+                    : hasFlexibleDeadline
+                      ? "Uses the end of each recurrence period"
+                      : "Set a due date first"}
                 </span>
               </div>
             </div>
@@ -751,7 +789,7 @@ export function TaskModal({
               />
               <Label htmlFor="recurring">Make this a recurring task</Label>
             </div>
-            {isRecurring && !dueDate && (
+            {isRecurring && recurrenceMode === "fixed" && !dueDate && (
               <div className="ml-6 mt-1 text-sm text-primary">
                 A recurring task needs a start date. Today has been set as the
                 default.
@@ -760,91 +798,152 @@ export function TaskModal({
             {isRecurring && (
               <div className="mt-2 space-y-3 pl-6">
                 <div>
-                  <Label>Repeat every</Label>
-                  <div className="mt-1 flex items-center gap-2">
-                    <Input
-                      type="number"
-                      min="1"
-                      value={
-                        recurrenceRule
-                          ? getStandardRRule({
-                              recurrenceRule,
-                              source: task?.source,
-                            } as Task).options.interval || 1
-                          : 1
+                  <Label>Recurrence style</Label>
+                  <Select
+                    value={recurrenceMode}
+                    onValueChange={(value) => {
+                      const mode = value as "fixed" | "flexible";
+                      setRecurrenceMode(mode);
+                      if (mode === "flexible") {
+                        setDueDate("");
+                        setDueTime("");
                       }
-                      onChange={(e) => {
-                        const interval = parseInt(e.target.value) || 1;
-                        const currentRule = recurrenceRule
-                          ? getStandardRRule({
-                              recurrenceRule,
-                              source: task?.source,
-                            } as Task)
-                          : new RRule({
-                              freq: RRule.WEEKLY,
-                              interval: 1,
-                              byweekday: [RRule.MO],
-                            });
-                        setRecurrenceRule(
-                          new RRule({
-                            ...currentRule.options,
-                            interval,
-                          }).toString()
-                        );
-                      }}
-                      className="w-20"
-                    />
-                    <Select
-                      value={
-                        recurrenceRule
-                          ? getStandardRRule({
-                              recurrenceRule,
-                              source: task?.source,
-                            } as Task).options.freq.toString()
-                          : RRule.WEEKLY.toString()
-                      }
-                      onValueChange={(value) => {
-                        const freq = parseInt(value);
-                        const currentRule = recurrenceRule
-                          ? getStandardRRule({
-                              recurrenceRule,
-                              source: task?.source,
-                            } as Task)
-                          : new RRule({
-                              freq: RRule.WEEKLY,
-                              interval: 1,
-                              byweekday: [RRule.MO],
-                            });
-                        setRecurrenceRule(
-                          new RRule({
-                            ...currentRule.options,
-                            freq,
-                            byweekday:
-                              freq === RRule.WEEKLY ? [RRule.MO] : null,
-                          }).toString()
-                        );
-                      }}
-                    >
-                      <SelectTrigger className="w-[110px]">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={RRule.DAILY.toString()}>
-                          days
-                        </SelectItem>
-                        <SelectItem value={RRule.WEEKLY.toString()}>
-                          weeks
-                        </SelectItem>
-                        <SelectItem value={RRule.MONTHLY.toString()}>
-                          months
-                        </SelectItem>
-                        <SelectItem value={RRule.YEARLY.toString()}>
-                          years
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                    }}
+                  >
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="fixed">Fixed days</SelectItem>
+                      <SelectItem value="flexible">Flexible days</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
+                {recurrenceMode === "flexible" ? (
+                  <div>
+                    <Label>Schedule</Label>
+                    <div className="mt-1 flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min="1"
+                        max={recurrenceCadenceUnit === "week" ? 7 : 31}
+                        value={recurrenceCadenceCount}
+                        onChange={(e) =>
+                          setRecurrenceCadenceCount(e.target.value)
+                        }
+                        className="w-20"
+                      />
+                      <span className="text-sm text-muted-foreground">
+                        times per
+                      </span>
+                      <Select
+                        value={recurrenceCadenceUnit}
+                        onValueChange={(value) =>
+                          setRecurrenceCadenceUnit(value as "week" | "month")
+                        }
+                      >
+                        <SelectTrigger className="w-[110px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="week">week</SelectItem>
+                          <SelectItem value="month">month</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Momentum chooses distinct days in each period. Every
+                      instance is due at the end of that week or month.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <Label>Repeat every</Label>
+                    <div className="mt-1 flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min="1"
+                        value={
+                          recurrenceRule
+                            ? getStandardRRule({
+                                recurrenceRule,
+                                source: task?.source,
+                              } as Task).options.interval || 1
+                            : 1
+                        }
+                        onChange={(e) => {
+                          const interval = parseInt(e.target.value) || 1;
+                          const currentRule = recurrenceRule
+                            ? getStandardRRule({
+                                recurrenceRule,
+                                source: task?.source,
+                              } as Task)
+                            : new RRule({
+                                freq: RRule.WEEKLY,
+                                interval: 1,
+                                byweekday: [RRule.MO],
+                              });
+                          setRecurrenceRule(
+                            new RRule({
+                              ...currentRule.options,
+                              interval,
+                            }).toString()
+                          );
+                        }}
+                        className="w-20"
+                      />
+                      <Select
+                        value={
+                          recurrenceRule
+                            ? getStandardRRule({
+                                recurrenceRule,
+                                source: task?.source,
+                              } as Task).options.freq.toString()
+                            : RRule.WEEKLY.toString()
+                        }
+                        onValueChange={(value) => {
+                          const freq = parseInt(value);
+                          const currentRule = recurrenceRule
+                            ? getStandardRRule({
+                                recurrenceRule,
+                                source: task?.source,
+                              } as Task)
+                            : new RRule({
+                                freq: RRule.WEEKLY,
+                                interval: 1,
+                                byweekday: [RRule.MO],
+                              });
+                          setRecurrenceRule(
+                            new RRule({
+                              ...currentRule.options,
+                              freq,
+                              byweekday:
+                                freq === RRule.WEEKLY ? [RRule.MO] : null,
+                            }).toString()
+                          );
+                        }}
+                      >
+                        <SelectTrigger className="w-[110px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={RRule.DAILY.toString()}>
+                            days
+                          </SelectItem>
+                          <SelectItem value={RRule.WEEKLY.toString()}>
+                            weeks
+                          </SelectItem>
+                          <SelectItem value={RRule.MONTHLY.toString()}>
+                            months
+                          </SelectItem>
+                          <SelectItem value={RRule.YEARLY.toString()}>
+                            years
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

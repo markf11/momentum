@@ -1,6 +1,11 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { RRule } from "rrule";
 
+import {
+  cadencePeriodFor,
+  flexibleCadenceError,
+  isFlexibleCadenceUnit,
+} from "../flexible-recurrence";
 import { MAX_TRAVEL_MINUTES } from "../travel-time";
 import {
   ScheduleStatus,
@@ -32,6 +37,9 @@ type Unit = {
   instanceStart: Date | null;
   earliest: number;
   dueDate: Date | null;
+  flexible?: {
+    periodStart: number;
+  };
 };
 
 type DraftAllocation = {
@@ -283,6 +291,80 @@ function parseRecurrenceSet(text: string, timeZone: string): RecurrenceSet {
   return set;
 }
 
+//todo: track remaining minutes per recurrence occurrence so partial completion of one flexible occurrence does not reduce every other generated occurrence.
+/**
+ * Expands a flexible cadence into one unit per remaining occurrence in each
+ * local week or month. The period end is the occurrence deadline; the engine
+ * chooses which distinct day inside the period receives the work.
+ */
+function expandFlexibleTask(
+  task: SchedulerTask,
+  input: SchedulerInput,
+  horizonEnd: Date,
+  nowMs: number
+): Unit[] {
+  const unit = task.recurrenceCadenceUnit;
+  const count = task.recurrenceCadenceCount;
+  const validationError = flexibleCadenceError(count, unit);
+  if (
+    validationError ||
+    typeof count !== "number" ||
+    !isFlexibleCadenceUnit(unit)
+  ) {
+    throw new Error(validationError ?? "Invalid flexible recurrence cadence");
+  }
+
+  const units: Unit[] = [];
+  let period = cadencePeriodFor(input.now, unit, input.timeZone);
+  let guard = 0;
+  while (period.start.getTime() < horizonEnd.getTime() && guard < 40) {
+    guard += 1;
+    if (period.end.getTime() > nowMs) {
+      const completions = (task.recurrenceCompletions ?? []).filter(
+        (completion) =>
+          completion.periodStart.getTime() === period.start.getTime()
+      );
+      const completedCount = new Set(
+        completions.map((completion) =>
+          formatInTimeZone(
+            completion.occurrenceDate,
+            input.timeZone,
+            "yyyy-MM-dd"
+          )
+        )
+      ).size;
+      const earliest = Math.max(
+        nowMs,
+        period.start.getTime(),
+        task.startDate?.getTime() ?? 0
+      );
+      if (earliest < period.end.getTime()) {
+        for (
+          let occurrenceIndex = completedCount;
+          occurrenceIndex < count;
+          occurrenceIndex += 1
+        ) {
+          units.push({
+            task,
+            instanceStart: new Date(
+              period.start.getTime() + occurrenceIndex * MINUTE
+            ),
+            earliest,
+            dueDate: period.end,
+            flexible: { periodStart: period.start.getTime() },
+          });
+        }
+      }
+    }
+    period = cadencePeriodFor(
+      new Date(period.end.getTime() + MINUTE),
+      unit,
+      input.timeZone
+    );
+  }
+  return units;
+}
+
 function expandTask(task: SchedulerTask, input: SchedulerInput): Unit[] {
   const nowMs = ceilToMinute(input.now.getTime());
   const horizonEnd = new Date(
@@ -297,6 +379,10 @@ function expandTask(task: SchedulerTask, input: SchedulerInput): Unit[] {
   );
   const base = task.startDate ?? task.dueDate ?? input.now;
   const dueOffset = task.dueDate ? task.dueDate.getTime() - base.getTime() : 0;
+
+  if (task.recurrenceMode === "flexible") {
+    return expandFlexibleTask(task, input, horizonEnd, nowMs);
+  }
 
   if (!task.recurrenceRule) {
     return [
@@ -893,12 +979,17 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
     }
 
     const dependencyIds = task.dependsOnTaskIds ?? [];
+    const isRecurringTask =
+      Boolean(task.recurrenceRule) || task.recurrenceMode === "flexible";
     const hasRecurringDependencyParticipant =
       dependencyIds.length > 0 &&
-      (Boolean(task.recurrenceRule) ||
-        dependencyIds.some((dependsOnId) =>
-          Boolean(inputTasksById.get(dependsOnId)?.recurrenceRule)
-        ));
+      (isRecurringTask ||
+        dependencyIds.some((dependsOnId) => {
+          const blocker = inputTasksById.get(dependsOnId);
+          return Boolean(
+            blocker?.recurrenceRule || blocker?.recurrenceMode === "flexible"
+          );
+        }));
     if (hasRecurringDependencyParticipant) {
       const result = {
         taskId: task.id,
@@ -976,6 +1067,7 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
       end: block.end.getTime(),
     }))
   );
+  const flexiblePlacedDays = new Map<string, Set<string>>();
   const customWorkWindows = new Map<string, Interval[]>();
   const windowsFor = (task: SchedulerTask): Interval[] => {
     if (!task.workWeek) return workWindows;
@@ -1031,10 +1123,36 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
     unit.earliest = Math.max(unit.earliest, dependencyEarliest);
 
     const minChunk = Math.max(1, unit.task.minChunkMinutes ?? minChunkDefault);
+    let unitOccupied = occupied;
+    let flexibleKey: string | null = null;
+    if (unit.flexible) {
+      flexibleKey = `${unit.task.id}:${unit.flexible.periodStart}`;
+      const usedDates = new Set(flexiblePlacedDays.get(flexibleKey));
+      for (const completion of unit.task.recurrenceCompletions ?? []) {
+        if (completion.periodStart.getTime() === unit.flexible.periodStart) {
+          usedDates.add(
+            formatInTimeZone(
+              completion.occurrenceDate,
+              input.timeZone,
+              "yyyy-MM-dd"
+            )
+          );
+        }
+      }
+      if (usedDates.size > 0) {
+        unitOccupied = [
+          ...occupied,
+          ...[...usedDates].map((date) => ({
+            start: zonedInstant(date, "00:00", input.timeZone),
+            end: zonedInstant(date, "24:00", input.timeZone),
+          })),
+        ];
+      }
+    }
     const plan = planUnit(
       unit,
       windowsFor(unit.task),
-      occupied,
+      unitOccupied,
       horizonEndMs,
       minChunk,
       input.settings.breakRule ?? null,
@@ -1069,6 +1187,16 @@ export function scheduleTasks(input: SchedulerInput): SchedulerOutput {
     for (const block of blocks) block.status = state.status;
     occupied.push(...plan.occupied);
     taskWork.push(...plan.work);
+    if (flexibleKey) {
+      const usedDates =
+        flexiblePlacedDays.get(flexibleKey) ?? new Set<string>();
+      for (const block of blocks) {
+        usedDates.add(
+          formatInTimeZone(block.start, input.timeZone, "yyyy-MM-dd")
+        );
+      }
+      flexiblePlacedDays.set(flexibleKey, usedDates);
+    }
     results.push({
       taskId: unit.task.id,
       instanceStart: unit.instanceStart,

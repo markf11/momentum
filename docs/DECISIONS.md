@@ -34,6 +34,7 @@ Momentum is a **Motion-style auto-scheduler**. The user enters tasks (duration, 
 
 - **v1: simple RRULE recurrence** (daily/weekly/monthly on fixed days), reusing FluidCalendar's existing `rrule` support. Instances are expanded and scheduled like normal tasks.
 - **Later: Motion-style flexible cadences** ("3× a week, any days", "once a month in week 2"), where the engine also picks which days. Noted as a post-v1 feature, not started now.
+- **Implemented later (2026-12-24):** flexible weekly/monthly counts choose distinct days in each period. The narrower "specific week of the month" cadence remains unimplemented.
 
 ## D6 — Priority model — RESOLVED (2026-11-21, user picked option 1)
 

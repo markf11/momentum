@@ -6,7 +6,11 @@ import * as taskRoute from "@/app/api/tasks/[id]/route";
 
 type Row = Record<string, unknown> & { id: string };
 
-const db: { tasks: Row[]; blocks: Row[] } = { tasks: [], blocks: [] };
+const db: { tasks: Row[]; blocks: Row[]; recurrenceCompletions: Row[] } = {
+  tasks: [],
+  blocks: [],
+  recurrenceCompletions: [],
+};
 
 function matches(row: Row, where: Record<string, unknown> = {}) {
   return Object.entries(where).every(([key, value]) => row[key] === value);
@@ -38,6 +42,17 @@ const taskApi = {
   }),
 };
 
+const recurrenceCompletionApi = {
+  create: jest.fn(async ({ data }) => {
+    const row = {
+      id: `completion-${db.recurrenceCompletions.length + 1}`,
+      ...data,
+    } as Row;
+    db.recurrenceCompletions.push(row);
+    return row;
+  }),
+};
+
 const blockApi = {
   findFirst: jest.fn(async ({ where }) => {
     const block = db.blocks.find((b) => matches(b, where));
@@ -66,6 +81,9 @@ jest.mock("@/lib/prisma", () => {
     },
     get scheduledBlock() {
       return blockApi;
+    },
+    get taskRecurrenceCompletion() {
+      return recurrenceCompletionApi;
     },
     taskListMapping: { findFirst: jest.fn(async () => null) },
     $transaction: jest.fn(
@@ -139,6 +157,7 @@ function seedTask(overrides: Partial<Row> = {}) {
 beforeEach(() => {
   jest.clearAllMocks();
   db.blocks = [];
+  db.recurrenceCompletions = [];
   seedTask();
 });
 
@@ -246,6 +265,43 @@ describe("POST /api/scheduled-blocks/:id/complete", () => {
     expect(db.blocks).toHaveLength(0);
   });
 
+  it("uses the completed block date for flexible cadence tracking", async () => {
+    seedTask({
+      remainingMinutes: 30,
+      isRecurring: true,
+      recurrenceMode: "flexible",
+      recurrenceCadenceCount: 2,
+      recurrenceCadenceUnit: "week",
+      recurrenceRule: null,
+    });
+    db.blocks = [
+      {
+        id: "b1",
+        userId: "u1",
+        taskId: "task-1",
+        start: new Date("2027-01-05T14:00:00Z"),
+        end: new Date("2027-01-05T14:30:00Z"),
+        locked: false,
+      },
+    ];
+
+    const res = await call(
+      blockComplete.POST(
+        request("/api/scheduled-blocks/b1/complete", "POST"),
+        params("b1")
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.recurrenceCompletions).toHaveLength(1);
+    expect(db.recurrenceCompletions[0].occurrenceDate).toEqual(
+      new Date("2027-01-05T14:00:00Z")
+    );
+    expect(db.recurrenceCompletions[0].periodStart).toEqual(
+      new Date("2027-01-04T00:00:00Z")
+    );
+  });
+
   it("unlocks a locked task whose last locked chunk is done", async () => {
     seedTask({ scheduleLocked: true });
     db.blocks = [
@@ -337,5 +393,33 @@ describe("PUT /api/tasks/:id remaining time", () => {
       )
     );
     expect((await res.json()).remainingMinutes).toBe(240);
+  });
+});
+
+describe("flexible recurrence completion", () => {
+  it("records one cadence completion and reopens the recurring master", async () => {
+    seedTask({
+      isRecurring: true,
+      recurrenceMode: "flexible",
+      recurrenceCadenceCount: 3,
+      recurrenceCadenceUnit: "week",
+      recurrenceRule: null,
+    });
+
+    const res = await call(
+      taskRoute.PUT(
+        request("/api/tasks/task-1", "PUT", { status: "completed" }),
+        params("task-1")
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.recurrenceCompletions).toHaveLength(1);
+    expect(db.recurrenceCompletions[0].taskId).toBe("task-1");
+    expect(db.tasks[0].status).toBe("todo");
+    expect(db.tasks[0].remainingMinutes).toBe(240);
+    expect(db.tasks).toHaveLength(2);
+    expect(db.tasks[1].status).toBe("completed");
+    expect(db.tasks[1].isRecurring).toBe(false);
   });
 });

@@ -7,7 +7,8 @@ import { NextRequest } from "next/server";
  */
 export function completionRequest(
   request: NextRequest,
-  taskId: string
+  taskId: string,
+  recurrenceOccurrenceDate?: Date | null
 ): NextRequest {
   const headers = new Headers(request.headers);
   headers.delete("content-length");
@@ -15,7 +16,11 @@ export function completionRequest(
   return new NextRequest(new URL(`/api/tasks/${taskId}`, request.url), {
     method: "PUT",
     headers,
-    body: JSON.stringify({ status: "completed", remainingMinutes: 0 }),
+    body: JSON.stringify({
+      status: "completed",
+      remainingMinutes: 0,
+      recurrenceOccurrenceDate: recurrenceOccurrenceDate?.toISOString(),
+    }),
   });
 }
 

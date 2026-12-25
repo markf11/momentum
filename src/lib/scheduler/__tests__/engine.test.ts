@@ -457,6 +457,59 @@ describe("scheduleTasks", () => {
     ]);
   });
 
+  it("schedules flexible weekly occurrences on distinct days", () => {
+    const result = scheduleTasks(
+      input({
+        horizonDays: 7,
+        tasks: [
+          task({
+            recurrenceMode: "flexible",
+            recurrenceCadenceCount: 3,
+            recurrenceCadenceUnit: "week",
+          }),
+        ],
+      })
+    );
+
+    expect(result.tasks).toHaveLength(3);
+    expect(result.blocks.map((block) => block.start.toISOString())).toEqual([
+      "2027-03-08T14:00:00.000Z",
+      "2027-03-09T14:00:00.000Z",
+      "2027-03-10T14:00:00.000Z",
+    ]);
+    expect(result.tasks.every((item) => item.status === "on_time")).toBe(true);
+  });
+
+  it("uses flexible recurrence completions to suppress and protect a completed day", () => {
+    const periodStart = new Date("2027-03-08T05:00:00.000Z");
+    const result = scheduleTasks(
+      input({
+        horizonDays: 7,
+        tasks: [
+          task({
+            recurrenceMode: "flexible",
+            recurrenceCadenceCount: 2,
+            recurrenceCadenceUnit: "week",
+            recurrenceCompletions: [
+              {
+                periodStart,
+                periodEnd: new Date("2027-03-15T04:00:00.000Z"),
+                occurrenceDate: new Date("2027-03-08T14:00:00.000Z"),
+                completedAt: new Date("2027-03-08T15:00:00.000Z"),
+              },
+            ],
+          }),
+        ],
+      })
+    );
+
+    expect(result.tasks).toHaveLength(1);
+    expect(result.blocks).toHaveLength(1);
+    expect(result.blocks[0].start.toISOString()).toBe(
+      "2027-03-09T14:00:00.000Z"
+    );
+  });
+
   it("keeps 09:00 wall time across the 2027 New York DST transition", () => {
     const result = scheduleTasks(
       input({
@@ -854,6 +907,28 @@ describe("scheduleTasks", () => {
             task({
               id: "recurring-dependent",
               recurrenceRule: "FREQ=DAILY",
+              dependsOnTaskIds: ["missing"],
+            }),
+          ],
+        })
+      );
+
+      expect(result.tasks[0]).toMatchObject({
+        status: "unscheduled",
+        blocks: [],
+      });
+      expect(result.tasks[0].issue).toContain("recurring tasks");
+    });
+
+    it("rejects dependency participants with flexible recurrence", () => {
+      const result = scheduleTasks(
+        input({
+          tasks: [
+            task({
+              id: "flexible-dependent",
+              recurrenceMode: "flexible",
+              recurrenceCadenceCount: 1,
+              recurrenceCadenceUnit: "week",
               dependsOnTaskIds: ["missing"],
             }),
           ],
