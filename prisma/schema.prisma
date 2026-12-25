@@ -219,19 +219,21 @@ model WorkSchedule {
 }
 
 model BookingLink {
-  id              String        @id @default(cuid())
-  userId          String
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title           String
-  slug            String        @unique
-  durationMinutes Int
-  horizonDays     Int           @default(14)
-  workScheduleId  String?
-  workSchedule    WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
-  active          Boolean       @default(true)
-  bookings        Booking[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                  String        @id @default(cuid())
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title               String
+  slug                String        @unique
+  durationMinutes     Int
+  horizonDays         Int           @default(14)
+  bufferBeforeMinutes Int           @default(0)
+  bufferAfterMinutes  Int           @default(0)
+  workScheduleId      String?
+  workSchedule        WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
+  active              Boolean       @default(true)
+  bookings            Booking[]
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   @@index([userId])
 }

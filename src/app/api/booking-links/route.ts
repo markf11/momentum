@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import {
   generateBookingSlug,
+  validBookingBufferMinutes,
   validBookingDuration,
   validBookingHorizonDays,
   validBookingTitle,
@@ -64,6 +65,17 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    const bufferBeforeMinutes = body.bufferBeforeMinutes ?? 0;
+    const bufferAfterMinutes = body.bufferAfterMinutes ?? 0;
+    if (
+      !validBookingBufferMinutes(bufferBeforeMinutes) ||
+      !validBookingBufferMinutes(bufferAfterMinutes)
+    ) {
+      return NextResponse.json(
+        { error: "Buffers must be whole numbers from 0 to 240 minutes" },
+        { status: 400 }
+      );
+    }
     if (
       body.workScheduleId !== undefined &&
       body.workScheduleId !== null &&
@@ -98,6 +110,8 @@ export async function POST(request: NextRequest) {
           slug,
           durationMinutes: body.durationMinutes,
           horizonDays,
+          bufferBeforeMinutes,
+          bufferAfterMinutes,
           workScheduleId: body.workScheduleId ?? null,
         },
         include: { workSchedule: true },

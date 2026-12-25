@@ -20,7 +20,7 @@ jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
 const tx = {
   $executeRaw: jest.fn(),
   calendarEvent: { create: jest.fn() },
-  booking: { create: jest.fn(), findFirst: jest.fn() },
+  booking: { create: jest.fn(), findMany: jest.fn() },
 };
 
 jest.mock("@/lib/prisma", () => ({
@@ -52,6 +52,8 @@ const link = {
   title: "Intro call",
   durationMinutes: 30,
   horizonDays: 14,
+  bufferBeforeMinutes: 15,
+  bufferAfterMinutes: 10,
   active: true,
   workSchedule: null,
 };
@@ -93,7 +95,7 @@ beforeEach(() => {
     eventCancellations: true,
   } as never);
   tx.$executeRaw.mockResolvedValue(1 as never);
-  tx.booking.findFirst.mockResolvedValue(null as never);
+  tx.booking.findMany.mockResolvedValue([] as never);
   tx.calendarEvent.create.mockResolvedValue({ id: "event-1" } as never);
   tx.booking.create.mockResolvedValue({
     id: "booking-1",
@@ -124,16 +126,21 @@ describe("public booking route", () => {
       data: expect.objectContaining({
         feedId: "feed-1",
         transparency: "opaque",
+        travelBeforeMinutes: 15,
+        travelAfterMinutes: 10,
         start: new Date("2027-03-08T14:00:00Z"),
         end: new Date("2027-03-08T14:30:00Z"),
       }),
     });
     expect(tx.$executeRaw).toHaveBeenCalled();
-    expect(tx.booking.findFirst).toHaveBeenCalledWith({
+    expect(tx.booking.findMany).toHaveBeenCalledWith({
       where: expect.objectContaining({
         eventId: { not: null },
       }),
-      select: { id: true },
+      select: expect.objectContaining({
+        start: true,
+        end: true,
+      }),
     });
     expect(tx.booking.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -189,9 +196,13 @@ describe("public booking route", () => {
   });
 
   it("rejects a concurrent overlapping booking inside the transaction", async () => {
-    tx.booking.findFirst.mockResolvedValueOnce({
-      id: "existing-booking",
-    } as never);
+    tx.booking.findMany.mockResolvedValueOnce([
+      {
+        start: new Date("2027-03-08T14:30:00Z"),
+        end: new Date("2027-03-08T15:00:00Z"),
+        event: { travelBeforeMinutes: 0, travelAfterMinutes: 0 },
+      },
+    ] as never);
     const { POST } = await import("../route");
 
     const response = assertResponse(

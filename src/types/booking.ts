@@ -10,6 +10,8 @@ export interface BookingLink {
   slug: string;
   durationMinutes: number;
   horizonDays: number;
+  bufferBeforeMinutes: number;
+  bufferAfterMinutes: number;
   workScheduleId?: string | null;
   workSchedule?: BookingLinkWorkSchedule | null;
   active: boolean;

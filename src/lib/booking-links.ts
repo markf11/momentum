@@ -4,6 +4,7 @@ export const BOOKING_SLOT_STEP_MINUTES = 15;
 export const MIN_BOOKING_DURATION_MINUTES = 15;
 export const MAX_BOOKING_DURATION_MINUTES = 8 * 60;
 export const MAX_BOOKING_HORIZON_DAYS = 31;
+export const MAX_BOOKING_BUFFER_MINUTES = 240;
 
 /** Generates a URL-safe, unguessable public booking-link slug. */
 export function generateBookingSlug(): string {
@@ -41,6 +42,16 @@ export function validBookingHorizonDays(value: unknown): value is number {
     Number.isInteger(value) &&
     value >= 1 &&
     value <= MAX_BOOKING_HORIZON_DAYS
+  );
+}
+
+/** Validates the preparation or cleanup buffer around a booking. */
+export function validBookingBufferMinutes(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_BOOKING_BUFFER_MINUTES
   );
 }
 

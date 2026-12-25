@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 
 import { availabilityForBookingLink } from "@/lib/booking-availability";
+import { bufferedBookingRangesOverlap } from "@/lib/booking-buffers";
 import { hostBookingNotificationEnabled } from "@/lib/booking-notification-preferences";
 import { newDate } from "@/lib/date-utils";
 import {
@@ -20,7 +21,7 @@ const LOG_SOURCE = "booking-manage-route";
 type RouteParams = { params: Promise<{ token: string }> };
 
 type BookingWithLink = Prisma.BookingGetPayload<{
-  include: { link: { include: { workSchedule: true } } };
+  include: { event: true; link: { include: { workSchedule: true } } };
 }>;
 
 class BookingInactiveError extends Error {}
@@ -31,7 +32,7 @@ class BookingChangedError extends Error {}
 async function findBooking(token: string): Promise<BookingWithLink | null> {
   return prisma.booking.findUnique({
     where: { manageToken: token },
-    include: { link: { include: { workSchedule: true } } },
+    include: { event: true, link: { include: { workSchedule: true } } },
   });
 }
 
@@ -40,6 +41,15 @@ function bookingDurationMinutes(booking: BookingWithLink): number {
     1,
     Math.round((booking.end.getTime() - booking.start.getTime()) / 60_000)
   );
+}
+
+function bookingBuffers(booking: BookingWithLink) {
+  return {
+    bufferBeforeMinutes:
+      booking.event?.travelBeforeMinutes ?? booking.link.bufferBeforeMinutes,
+    bufferAfterMinutes:
+      booking.event?.travelAfterMinutes ?? booking.link.bufferAfterMinutes,
+  };
 }
 
 /** Builds the absolute management URL embedded in guest lifecycle emails. */
@@ -74,7 +84,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       ? (
           await availabilityForBookingLink(booking.link, newDate(), {
             excludeBookingId: booking.id,
+            excludeEventId: booking.eventId ?? undefined,
             durationMinutes: bookingDurationMinutes(booking),
+            ...bookingBuffers(booking),
           })
         ).filter((slot) => slot.start.getTime() !== booking.start.getTime())
       : [];
@@ -140,7 +152,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const end = newDate(start.getTime() + durationMinutes * 60_000);
     const slots = await availabilityForBookingLink(booking.link, newDate(), {
       excludeBookingId: booking.id,
+      excludeEventId: booking.eventId ?? undefined,
       durationMinutes,
+      ...bookingBuffers(booking),
     });
     if (!slots.some((slot) => slot.start.getTime() === start.getTime())) {
       return NextResponse.json(
@@ -166,16 +180,34 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           throw new BookingChangedError();
         }
 
-        const overlappingBooking = await tx.booking.findFirst({
+        const activeBookings = await tx.booking.findMany({
           where: {
             id: { not: booking.id },
             link: { userId: booking.link.userId },
             eventId: { not: null },
-            start: { lt: end },
-            end: { gt: start },
           },
-          select: { id: true },
+          select: {
+            start: true,
+            end: true,
+            event: {
+              select: {
+                travelBeforeMinutes: true,
+                travelAfterMinutes: true,
+              },
+            },
+          },
         });
+        const overlappingBooking = activeBookings.some((existing) =>
+          bufferedBookingRangesOverlap(
+            { start, end, ...bookingBuffers(booking) },
+            {
+              start: existing.start,
+              end: existing.end,
+              bufferBeforeMinutes: existing.event?.travelBeforeMinutes ?? 0,
+              bufferAfterMinutes: existing.event?.travelAfterMinutes ?? 0,
+            }
+          )
+        );
         if (overlappingBooking) {
           return null;
         }
