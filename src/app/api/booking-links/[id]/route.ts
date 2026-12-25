@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
 import {
+  validBookingBufferMinutes,
   validBookingDuration,
   validBookingHorizonDays,
   validBookingTitle,
@@ -37,6 +38,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       title?: string;
       durationMinutes?: number;
       horizonDays?: number;
+      bufferBeforeMinutes?: number;
+      bufferAfterMinutes?: number;
       workScheduleId?: string | null;
       active?: boolean;
     } = {};
@@ -66,6 +69,20 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         );
       }
       data.horizonDays = body.horizonDays;
+    }
+    for (const field of [
+      "bufferBeforeMinutes",
+      "bufferAfterMinutes",
+    ] as const) {
+      if (field in body) {
+        if (!validBookingBufferMinutes(body[field])) {
+          return NextResponse.json(
+            { error: "Buffers must be whole numbers from 0 to 240 minutes" },
+            { status: 400 }
+          );
+        }
+        data[field] = body[field];
+      }
     }
     if ("workScheduleId" in body) {
       if (

@@ -1,0 +1,3 @@
+ALTER TABLE "BookingLink"
+ADD COLUMN "bufferBeforeMinutes" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "bufferAfterMinutes" INTEGER NOT NULL DEFAULT 0;

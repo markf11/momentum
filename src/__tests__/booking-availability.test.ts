@@ -21,6 +21,28 @@ describe("booking availability", () => {
     expect(slots[1].end.toISOString()).toBe("2027-03-08T15:00:00.000Z");
   });
 
+  it("keeps booking buffers inside the containing free interval", () => {
+    const slots = slotsFromIntervals(
+      [
+        {
+          start: new Date("2027-03-08T14:00:00Z"),
+          end: new Date("2027-03-08T16:00:00Z"),
+        },
+      ],
+      30,
+      { bufferBeforeMinutes: 15, bufferAfterMinutes: 15 }
+    );
+
+    expect(slots.map((slot) => slot.start.toISOString())).toEqual([
+      "2027-03-08T14:15:00.000Z",
+      "2027-03-08T14:30:00.000Z",
+      "2027-03-08T14:45:00.000Z",
+      "2027-03-08T15:00:00.000Z",
+      "2027-03-08T15:15:00.000Z",
+    ]);
+    expect(slots.at(-1)?.end.toISOString()).toBe("2027-03-08T15:45:00.000Z");
+  });
+
   it("uses scheduler busy-event semantics for public availability", () => {
     const workWeek: WorkWeek = [
       null,

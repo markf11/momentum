@@ -24,7 +24,7 @@ const tx = {
   $executeRaw: jest.fn(),
   booking: {
     findUnique: jest.fn(),
-    findFirst: jest.fn(),
+    findMany: jest.fn(),
     update: jest.fn(),
   },
   calendarEvent: {
@@ -66,12 +66,19 @@ const booking = {
   note: "Guest note",
   start: newDate("2027-03-08T14:00:00Z"),
   end: newDate("2027-03-08T14:30:00Z"),
+  event: {
+    id: "event-1",
+    travelBeforeMinutes: 15,
+    travelAfterMinutes: 10,
+  },
   link: {
     id: "link-1",
     userId: "user-1",
     title: "Intro call",
     durationMinutes: 30,
     horizonDays: 14,
+    bufferBeforeMinutes: 0,
+    bufferAfterMinutes: 0,
     active: true,
     workSchedule: null,
   },
@@ -124,7 +131,7 @@ beforeEach(() => {
     start: booking.start,
     end: booking.end,
   } as never);
-  tx.booking.findFirst.mockResolvedValue(null as never);
+  tx.booking.findMany.mockResolvedValue([] as never);
   tx.booking.update.mockResolvedValue({
     ...booking,
     start: replacementSlot.start,
@@ -154,7 +161,13 @@ describe("booking management route", () => {
     expect(mockAvailability).toHaveBeenCalledWith(
       booking.link,
       expect.any(Date),
-      { excludeBookingId: "booking-1", durationMinutes: 30 }
+      {
+        excludeBookingId: "booking-1",
+        excludeEventId: "event-1",
+        durationMinutes: 30,
+        bufferBeforeMinutes: 15,
+        bufferAfterMinutes: 10,
+      }
     );
   });
 
@@ -184,12 +197,15 @@ describe("booking management route", () => {
     expect(response.status).toBe(200);
     expect(body.emailSent).toBe(true);
     expect(tx.$executeRaw).toHaveBeenCalled();
-    expect(tx.booking.findFirst).toHaveBeenCalledWith({
+    expect(tx.booking.findMany).toHaveBeenCalledWith({
       where: expect.objectContaining({
         id: { not: "booking-1" },
         eventId: { not: null },
       }),
-      select: { id: true },
+      select: expect.objectContaining({
+        start: true,
+        end: true,
+      }),
     });
     expect(tx.calendarEvent.update).toHaveBeenCalledWith({
       where: { id: "event-1" },
@@ -275,9 +291,13 @@ describe("booking management route", () => {
   });
 
   it("rejects rescheduling into a concurrently overlapping booking", async () => {
-    tx.booking.findFirst.mockResolvedValueOnce({
-      id: "other-booking",
-    } as never);
+    tx.booking.findMany.mockResolvedValueOnce([
+      {
+        start: newDate("2027-03-08T15:30:00Z"),
+        end: newDate("2027-03-08T16:00:00Z"),
+        event: { travelBeforeMinutes: 0, travelAfterMinutes: 0 },
+      },
+    ] as never);
     const { PATCH } = await import("../route");
 
     const response = assertResponse(

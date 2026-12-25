@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added per-link booking buffers: booking links can reserve up to 240 minutes before or after meetings, buffers are stored as travel padding on confirmed booking events so they block both future bookings and auto-scheduled tasks, and rescheduling preserves the booking's original padding
 - Added optional host booking notifications: hosts with an account email receive Resend emails when guests create, reschedule, or cancel bookings, including guest contact details and notes, respecting host notification preferences, and without making booking actions depend on email delivery
 - Added guest booking lifecycle notifications: successful reschedules and first-time cancellations now send optional Resend emails without blocking or failing the booking action, while stale concurrent reschedules or cancellations do not duplicate notifications; the current booking time is also no longer offered as a rescheduling slot
 - Added booking lifecycle management: new bookings include secure guest management links, guests can cancel or reschedule from a public management page, rescheduling preserves the original booking duration, cancellations delete the local event and release the time, and optional Resend confirmation emails include the management link when configured

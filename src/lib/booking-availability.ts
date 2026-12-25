@@ -29,9 +29,12 @@ type BookingLinkWithSchedule = Prisma.BookingLinkGetPayload<{
 /** Splits free intervals into fixed-start booking slots on 15-minute boundaries. */
 export function slotsFromIntervals(
   intervals: readonly { start: Date; end: Date }[],
-  durationMinutes: number
+  durationMinutes: number,
+  options: { bufferBeforeMinutes?: number; bufferAfterMinutes?: number } = {}
 ): BookingSlot[] {
   const durationMs = durationMinutes * MINUTE;
+  const beforeMs = (options.bufferBeforeMinutes ?? 0) * MINUTE;
+  const afterMs = (options.bufferAfterMinutes ?? 0) * MINUTE;
   const stepMs = BOOKING_SLOT_STEP_MINUTES * MINUTE;
   const slots: BookingSlot[] = [];
   for (const interval of intervals) {
@@ -40,6 +43,12 @@ export function slotsFromIntervals(
       startMs + durationMs <= interval.end.getTime();
       startMs += stepMs
     ) {
+      if (
+        startMs - beforeMs < interval.start.getTime() ||
+        startMs + durationMs + afterMs > interval.end.getTime()
+      ) {
+        continue;
+      }
       slots.push({
         start: newDate(startMs),
         end: newDate(startMs + durationMs),
@@ -68,7 +77,13 @@ function defaultWorkWeek() {
 export async function availabilityForBookingLink(
   link: BookingLinkWithSchedule,
   now = newDate(),
-  options: { excludeBookingId?: string; durationMinutes?: number } = {}
+  options: {
+    excludeBookingId?: string;
+    excludeEventId?: string;
+    durationMinutes?: number;
+    bufferBeforeMinutes?: number;
+    bufferAfterMinutes?: number;
+  } = {}
 ): Promise<BookingSlot[]> {
   const userId = link.userId;
   const bookingExclusion = options.excludeBookingId
@@ -130,11 +145,17 @@ export async function availabilityForBookingLink(
       ...pushedBlocks.map((block) => block.externalEventId),
     ].filter((eventId): eventId is string => Boolean(eventId))
   );
-  const bookingEvents = bookedEventRows.flatMap((row) =>
-    row.event ? [row.event] : []
-  );
+  const bookingEvents = bookedEventRows
+    .flatMap((row) => (row.event ? [row.event] : []))
+    .filter((event) => event.id !== options.excludeEventId);
   const bookingEventIds = new Set(bookingEvents.map((event) => event.id));
-  const eventsWithBookings = mergeEventsById(events, bookingEvents);
+  const eventsWithoutExcluded = options.excludeEventId
+    ? events.filter((event) => event.id !== options.excludeEventId)
+    : events;
+  const eventsWithBookings = mergeEventsById(
+    eventsWithoutExcluded,
+    bookingEvents
+  );
   const independentEvents = withoutPushedEventEchoes(
     eventsWithBookings,
     pushedEventIds
@@ -172,6 +193,11 @@ export async function availabilityForBookingLink(
       timeZone: userSettings?.timeZone || "UTC",
       horizonDays: link.horizonDays,
     }),
-    options.durationMinutes ?? link.durationMinutes
+    options.durationMinutes ?? link.durationMinutes,
+    {
+      bufferBeforeMinutes:
+        options.bufferBeforeMinutes ?? link.bufferBeforeMinutes,
+      bufferAfterMinutes: options.bufferAfterMinutes ?? link.bufferAfterMinutes,
+    }
   ).filter((slot) => !bookedStarts.has(slot.start.getTime()));
 }

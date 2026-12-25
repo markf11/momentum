@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { availabilityForBookingLink } from "@/lib/booking-availability";
+import { bufferedBookingRangesOverlap } from "@/lib/booking-buffers";
 import {
   generateBookingManageToken,
   normalizeGuestNote,
@@ -158,15 +159,38 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         // Serialize public bookings per host so overlapping slots cannot be
         // committed concurrently on one link or across different links.
         await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${link.userId} FOR UPDATE`;
-        const overlappingBooking = await tx.booking.findFirst({
+        const activeBookings = await tx.booking.findMany({
           where: {
             link: { userId: link.userId },
             eventId: { not: null },
-            start: { lt: end },
-            end: { gt: start },
           },
-          select: { id: true },
+          select: {
+            start: true,
+            end: true,
+            event: {
+              select: {
+                travelBeforeMinutes: true,
+                travelAfterMinutes: true,
+              },
+            },
+          },
         });
+        const overlappingBooking = activeBookings.some((existing) =>
+          bufferedBookingRangesOverlap(
+            {
+              start,
+              end,
+              bufferBeforeMinutes: link.bufferBeforeMinutes,
+              bufferAfterMinutes: link.bufferAfterMinutes,
+            },
+            {
+              start: existing.start,
+              end: existing.end,
+              bufferBeforeMinutes: existing.event?.travelBeforeMinutes ?? 0,
+              bufferAfterMinutes: existing.event?.travelAfterMinutes ?? 0,
+            }
+          )
+        );
         if (overlappingBooking) throw new BookingConflictError();
 
         const event = await tx.calendarEvent.create({
@@ -177,6 +201,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             start,
             end,
             transparency: "opaque",
+            travelBeforeMinutes: link.bufferBeforeMinutes,
+            travelAfterMinutes: link.bufferAfterMinutes,
             attendees: [
               { name: guestName, email: guestEmail, status: "accepted" },
             ],

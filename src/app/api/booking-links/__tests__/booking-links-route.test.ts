@@ -88,6 +88,48 @@ describe("booking link routes", () => {
     });
   });
 
+  it("rejects an invalid buffer", async () => {
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          title: "Intro",
+          durationMinutes: 30,
+          bufferBeforeMinutes: 241,
+        })
+      )
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("creates a link with booking buffers", async () => {
+    mockCreate.mockResolvedValue({ id: "link-1" } as never);
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          title: "Intro",
+          durationMinutes: 30,
+          bufferBeforeMinutes: 15,
+          bufferAfterMinutes: 10,
+        })
+      )
+    );
+
+    expect(response.status).toBe(201);
+    expect(mockCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        bufferBeforeMinutes: 15,
+        bufferAfterMinutes: 10,
+      }),
+      include: { workSchedule: true },
+    });
+  });
+
   it("does not update another user's link", async () => {
     mockFindFirst.mockResolvedValue(null as never);
     const { PATCH } = await import("../[id]/route");
@@ -98,6 +140,26 @@ describe("booking link routes", () => {
 
     expect(response.status).toBe(404);
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("updates buffers for an owned link", async () => {
+    mockFindFirst.mockResolvedValue({ id: "link-1" } as never);
+    mockUpdate.mockResolvedValue({ id: "link-1" } as never);
+    const { PATCH } = await import("../[id]/route");
+
+    const response = assertResponse(
+      await PATCH(
+        jsonRequest({ bufferBeforeMinutes: 15, bufferAfterMinutes: 10 }),
+        params("link-1")
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: "link-1" },
+      data: { bufferBeforeMinutes: 15, bufferAfterMinutes: 10 },
+      include: { workSchedule: true },
+    });
   });
 
   it("updates active state for an owned link", async () => {

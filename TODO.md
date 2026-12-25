@@ -1,3 +1,9 @@
+# Booking buffer milestone
+
+- [x] Add booking buffer persistence and validation
+- [x] Implement buffer-aware availability and booking writes
+- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+
 # Host booking notification milestone
 
 - [x] Implement host booking email helpers and templates

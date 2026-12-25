@@ -29,8 +29,32 @@ function bookingUrl(link: BookingLink): string {
   return `${window.location.origin}/book/${link.slug}`;
 }
 
+function validBufferInput(value: string): boolean {
+  if (!value.trim()) return false;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 240;
+}
+
 function BookingLinkRow({ link, onSave, onDelete }: LinkRowProps) {
   const [copied, setCopied] = useState(false);
+  const [bufferBefore, setBufferBefore] = useState(
+    String(link.bufferBeforeMinutes)
+  );
+  const [bufferAfter, setBufferAfter] = useState(
+    String(link.bufferAfterMinutes)
+  );
+
+  useEffect(() => {
+    setBufferBefore(String(link.bufferBeforeMinutes));
+    setBufferAfter(String(link.bufferAfterMinutes));
+  }, [link.bufferBeforeMinutes, link.bufferAfterMinutes]);
+
+  const buffersValid =
+    validBufferInput(bufferBefore) && validBufferInput(bufferAfter);
+  const buffersDirty =
+    Number(bufferBefore) !== link.bufferBeforeMinutes ||
+    Number(bufferAfter) !== link.bufferAfterMinutes;
+
   return (
     <div className="space-y-3 rounded-md border p-3">
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
@@ -40,6 +64,9 @@ function BookingLinkRow({ link, onSave, onDelete }: LinkRowProps) {
             /book/{link.slug} · {link.durationMinutes} min · {link.horizonDays}{" "}
             days
             {link.workSchedule ? ` · ${link.workSchedule.name}` : ""}
+            {link.bufferBeforeMinutes || link.bufferAfterMinutes
+              ? ` · buffer ${link.bufferBeforeMinutes}m before / ${link.bufferAfterMinutes}m after`
+              : ""}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -73,6 +100,50 @@ function BookingLinkRow({ link, onSave, onDelete }: LinkRowProps) {
           </Button>
         </div>
       </div>
+      <div className="flex flex-col gap-2 md:flex-row md:items-end">
+        <div className="md:w-40">
+          <Label htmlFor={`booking-buffer-before-${link.id}`}>
+            Buffer before (minutes)
+          </Label>
+          <Input
+            id={`booking-buffer-before-${link.id}`}
+            type="number"
+            min="0"
+            max="240"
+            value={bufferBefore}
+            onChange={(event) => setBufferBefore(event.target.value)}
+            className="mt-1"
+          />
+        </div>
+        <div className="md:w-40">
+          <Label htmlFor={`booking-buffer-after-${link.id}`}>
+            Buffer after (minutes)
+          </Label>
+          <Input
+            id={`booking-buffer-after-${link.id}`}
+            type="number"
+            min="0"
+            max="240"
+            value={bufferAfter}
+            onChange={(event) => setBufferAfter(event.target.value)}
+            className="mt-1"
+          />
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!buffersValid || !buffersDirty}
+          onClick={() =>
+            onSave(link.id, {
+              bufferBeforeMinutes: Number(bufferBefore),
+              bufferAfterMinutes: Number(bufferAfter),
+            })
+          }
+        >
+          Save buffers
+        </Button>
+      </div>
     </div>
   );
 }
@@ -84,6 +155,8 @@ export function BookingLinksSettings() {
   const [title, setTitle] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [horizonDays, setHorizonDays] = useState("14");
+  const [bufferBeforeMinutes, setBufferBeforeMinutes] = useState("0");
+  const [bufferAfterMinutes, setBufferAfterMinutes] = useState("0");
   const [workScheduleId, setWorkScheduleId] = useState("default");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +206,8 @@ export function BookingLinksSettings() {
         title: title.trim(),
         durationMinutes: parseInt(durationMinutes, 10),
         horizonDays: parseInt(horizonDays, 10),
+        bufferBeforeMinutes: parseInt(bufferBeforeMinutes, 10),
+        bufferAfterMinutes: parseInt(bufferAfterMinutes, 10),
         workScheduleId: workScheduleId === "default" ? null : workScheduleId,
       }),
     });
@@ -247,12 +322,44 @@ export function BookingLinksSettings() {
               </Select>
             </div>
           </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <Label htmlFor="booking-buffer-before">
+                Buffer before (minutes)
+              </Label>
+              <Input
+                id="booking-buffer-before"
+                type="number"
+                min="0"
+                max="240"
+                value={bufferBeforeMinutes}
+                onChange={(event) => setBufferBeforeMinutes(event.target.value)}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="booking-buffer-after">
+                Buffer after (minutes)
+              </Label>
+              <Input
+                id="booking-buffer-after"
+                type="number"
+                min="0"
+                max="240"
+                value={bufferAfterMinutes}
+                onChange={(event) => setBufferAfterMinutes(event.target.value)}
+                className="mt-1"
+              />
+            </div>
+          </div>
           <Button
             type="button"
             disabled={
               !title.trim() ||
               parseInt(horizonDays, 10) < 1 ||
-              parseInt(horizonDays, 10) > 31
+              parseInt(horizonDays, 10) > 31 ||
+              !validBufferInput(bufferBeforeMinutes) ||
+              !validBufferInput(bufferAfterMinutes)
             }
             onClick={createLink}
           >
