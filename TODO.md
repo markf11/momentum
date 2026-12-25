@@ -4,7 +4,7 @@
 - [x] Add public booking manage APIs for viewing, cancellation, and rescheduling
 - [x] Build the public booking management page
 - [x] Send optional booking confirmation emails with manage links
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Booking links milestone
 
