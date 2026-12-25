@@ -129,9 +129,9 @@ The Motion model:
 - **Availability:** slots start on 15-minute boundaries inside the host's default auto-schedule hours or an optional named work schedule. Busy/transparent semantics, recurring events, travel time, selected calendars, and locked task blocks match the scheduler. Movable auto-scheduled task blocks do not block guests because they can be re-planned.
 - **Bookings are commitments:** once created, a booking's event blocks task scheduling even if its feed is disabled or omitted from "calendars to consider". Deleting that local event releases the time and acts as a local cancellation, without guest notification.
 - **Concurrency:** public booking writes take a per-host transaction lock and reject overlapping bookings, including across different links.
-- **Management:** bookings created after the lifecycle feature carry a high-entropy management token. Guests can cancel or reschedule through that capability link; rescheduling preserves the original duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Legacy rows without tokens are not manageable.
-- **Email:** initial confirmation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking. Update/cancellation emails are deferred.
-- **Deferred:** update/cancellation email notifications, buffers, CAPTCHA/rate limiting, and external-provider event push.
+- **Management:** bookings created after the lifecycle feature carry a high-entropy management token. Guests can cancel or reschedule through that capability link; rescheduling preserves the original duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Legacy rows without tokens are not manageable. The current booking time is not offered as a new slot, and a stale concurrent reschedule loses with a conflict rather than overwriting the newer time.
+- **Email:** guest confirmation, management-link reschedule, and management-link cancellation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking action. Repeated cancellations do not send duplicate email. Host email notifications are deferred.
+- **Deferred:** host email notifications, buffers, CAPTCHA/rate limiting, and external-provider event push.
 
 ## Build order (agreed)
 

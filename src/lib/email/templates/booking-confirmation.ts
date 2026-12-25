@@ -5,6 +5,12 @@ export interface BookingConfirmationTemplateInput {
   manageUrl: string;
 }
 
+export interface BookingCancellationTemplateInput {
+  guestName: string;
+  title: string;
+  formattedStart: string;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -12,6 +18,12 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function manageButton(manageUrl: string): string {
+  return `<a href="${manageUrl}" style="display: inline-block; background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0;">Manage booking</a>
+    <p>If the button above doesn&apos;t work, copy and paste this link into your browser:</p>
+    <p style="word-break: break-all; color: #4F46E5;">${manageUrl}</p>`;
 }
 
 /** Builds the HTML template for a booking confirmation email. */
@@ -29,8 +41,42 @@ export function getBookingConfirmationTemplate({
     <p>Hi ${safeGuestName},</p>
     <p>Your booking for <strong>${safeTitle}</strong> is confirmed for ${formattedStart}.</p>
     <p>You can cancel or reschedule it here:</p>
-    <a href="${manageUrl}" style="display: inline-block; background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0;">Manage booking</a>
-    <p>If the button above doesn&apos;t work, copy and paste this link into your browser:</p>
-    <p style="word-break: break-all; color: #4F46E5;">${manageUrl}</p>
+    ${manageButton(manageUrl)}
+  `;
+}
+
+/** Builds the HTML template for a booking rescheduled email. */
+export function getBookingRescheduledTemplate({
+  guestName,
+  title,
+  formattedStart,
+  manageUrl,
+}: BookingConfirmationTemplateInput): string {
+  const safeGuestName = escapeHtml(guestName);
+  const safeTitle = escapeHtml(title);
+
+  return `
+    <h1>Booking rescheduled</h1>
+    <p>Hi ${safeGuestName},</p>
+    <p>Your booking for <strong>${safeTitle}</strong> was rescheduled to ${formattedStart}.</p>
+    <p>You can cancel or reschedule it again here:</p>
+    ${manageButton(manageUrl)}
+  `;
+}
+
+/** Builds the HTML template for a booking cancellation email. */
+export function getBookingCancellationTemplate({
+  guestName,
+  title,
+  formattedStart,
+}: BookingCancellationTemplateInput): string {
+  const safeGuestName = escapeHtml(guestName);
+  const safeTitle = escapeHtml(title);
+
+  return `
+    <h1>Booking cancelled</h1>
+    <p>Hi ${safeGuestName},</p>
+    <p>Your booking for <strong>${safeTitle}</strong> at ${formattedStart} has been cancelled.</p>
+    <p>This time has been released.</p>
   `;
 }
