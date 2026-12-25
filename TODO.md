@@ -2,7 +2,7 @@
 
 - [x] Implement host booking email helpers and templates
 - [x] Send host emails from public booking and manage APIs
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Booking notification milestone
 
