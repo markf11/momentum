@@ -2,7 +2,7 @@
 
 - [x] Implement reschedule and cancellation email helpers and templates
 - [x] Send lifecycle emails from booking manage APIs
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Booking lifecycle milestone
 
