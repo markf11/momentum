@@ -3,6 +3,8 @@ import { newDate } from "@/lib/date-utils";
 import {
   sendBookingCancellationEmail,
   sendBookingRescheduledEmail,
+  sendHostBookingCancellationEmail,
+  sendHostBookingRescheduledEmail,
 } from "@/lib/email/booking-confirmation";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -13,6 +15,8 @@ jest.mock("@/lib/booking-availability", () => ({
 jest.mock("@/lib/email/booking-confirmation", () => ({
   sendBookingCancellationEmail: jest.fn(),
   sendBookingRescheduledEmail: jest.fn(),
+  sendHostBookingCancellationEmail: jest.fn(),
+  sendHostBookingRescheduledEmail: jest.fn(),
 }));
 jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
 
@@ -33,17 +37,25 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     booking: { findUnique: jest.fn() },
     userSettings: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn() },
+    notificationSettings: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   },
 }));
 
 const mockFindBooking = jest.mocked(prisma.booking.findUnique);
 const mockFindUserSettings = jest.mocked(prisma.userSettings.findUnique);
+const mockFindUser = jest.mocked(prisma.user.findUnique);
+const mockFindNotificationSettings = jest.mocked(
+  prisma.notificationSettings.findUnique
+);
 const mockTransaction = jest.mocked(prisma.$transaction);
 const mockAvailability = jest.mocked(availabilityForBookingLink);
 const mockRequestReplan = jest.mocked(requestReplan);
 const mockRescheduledEmail = jest.mocked(sendBookingRescheduledEmail);
 const mockCancellationEmail = jest.mocked(sendBookingCancellationEmail);
+const mockHostRescheduledEmail = jest.mocked(sendHostBookingRescheduledEmail);
+const mockHostCancellationEmail = jest.mocked(sendHostBookingCancellationEmail);
 
 const booking = {
   id: "booking-1",
@@ -51,6 +63,7 @@ const booking = {
   eventId: "event-1",
   guestName: "Guest",
   guestEmail: "guest@example.com",
+  note: "Guest note",
   start: newDate("2027-03-08T14:00:00Z"),
   end: newDate("2027-03-08T14:30:00Z"),
   link: {
@@ -96,6 +109,15 @@ beforeEach(() => {
   } as never);
   mockRescheduledEmail.mockResolvedValue(true as never);
   mockCancellationEmail.mockResolvedValue(true as never);
+  mockHostRescheduledEmail.mockResolvedValue(true as never);
+  mockHostCancellationEmail.mockResolvedValue(true as never);
+  mockFindUser.mockResolvedValue({ email: "host@example.com" } as never);
+  mockFindNotificationSettings.mockResolvedValue({
+    emailNotifications: true,
+    eventInvites: true,
+    eventUpdates: true,
+    eventCancellations: true,
+  } as never);
   tx.$executeRaw.mockResolvedValue(1 as never);
   tx.booking.findUnique.mockResolvedValue({
     eventId: "event-1",
@@ -192,6 +214,34 @@ describe("booking management route", () => {
         manageUrl: "http://localhost/booking/token-1",
       })
     );
+    expect(mockHostRescheduledEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hostEmail: "host@example.com",
+        guestEmail: "guest@example.com",
+        start: replacementSlot.start,
+        previousStart: booking.start,
+        timeZone: "America/New_York",
+        note: "Guest note",
+      })
+    );
+  });
+
+  it("does not send the host reschedule email when event updates are disabled", async () => {
+    mockFindNotificationSettings.mockResolvedValueOnce({
+      emailNotifications: true,
+      eventInvites: true,
+      eventUpdates: false,
+      eventCancellations: true,
+    } as never);
+    const { PATCH } = await import("../route");
+
+    const response = assertResponse(
+      await PATCH(jsonRequest({ start: "2027-03-08T15:00:00.000Z" }), params)
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockHostRescheduledEmail).not.toHaveBeenCalled();
+    expect(mockRescheduledEmail).toHaveBeenCalled();
   });
 
   it("rejects rescheduling to the current time without sending email", async () => {
@@ -221,6 +271,7 @@ describe("booking management route", () => {
     expect(response.status).toBe(409);
     expect(tx.calendarEvent.update).not.toHaveBeenCalled();
     expect(mockRescheduledEmail).not.toHaveBeenCalled();
+    expect(mockHostRescheduledEmail).not.toHaveBeenCalled();
   });
 
   it("rejects rescheduling into a concurrently overlapping booking", async () => {
@@ -277,6 +328,15 @@ describe("booking management route", () => {
         timeZone: "America/New_York",
       })
     );
+    expect(mockHostCancellationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hostEmail: "host@example.com",
+        guestEmail: "guest@example.com",
+        start: booking.start,
+        timeZone: "America/New_York",
+        note: "Guest note",
+      })
+    );
   });
 
   it("does not send duplicate cancellation email when another cancellation wins the race", async () => {
@@ -290,6 +350,7 @@ describe("booking management route", () => {
     expect(body.alreadyCancelled).toBe(true);
     expect(tx.calendarEvent.deleteMany).not.toHaveBeenCalled();
     expect(mockCancellationEmail).not.toHaveBeenCalled();
+    expect(mockHostCancellationEmail).not.toHaveBeenCalled();
   });
 
   it("treats repeated cancellation as idempotent", async () => {
@@ -306,5 +367,6 @@ describe("booking management route", () => {
     expect(body.alreadyCancelled).toBe(true);
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(mockCancellationEmail).not.toHaveBeenCalled();
+    expect(mockHostCancellationEmail).not.toHaveBeenCalled();
   });
 });
