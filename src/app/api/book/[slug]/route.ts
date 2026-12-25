@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { availabilityForBookingLink } from "@/lib/booking-availability";
 import {
+  generateBookingManageToken,
   normalizeGuestNote,
   validBookingEmail,
   validGuestName,
 } from "@/lib/booking-links";
 import { newDate } from "@/lib/date-utils";
+import { sendBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -113,7 +115,19 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const feed = await ensureLocalCalendar(link.userId);
+    const [feed, userSettings] = await Promise.all([
+      ensureLocalCalendar(link.userId),
+      prisma.userSettings.findUnique({
+        where: { userId: link.userId },
+        select: { timeZone: true },
+      }),
+    ]);
+    const manageToken = generateBookingManageToken();
+    const managePath = `/booking/${manageToken}`;
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin
+    ).replace(/\/$/, "");
+    const manageUrl = `${baseUrl}${managePath}`;
     const guestName = body.guestName.trim();
     const guestEmail = body.guestEmail.trim();
     const descriptionLines = [
@@ -160,10 +174,19 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             start,
             end,
             eventId: event.id,
+            manageToken,
           },
         });
       });
       requestReplan(link.userId);
+      const emailSent = await sendBookingConfirmationEmail({
+        guestName,
+        guestEmail,
+        title: link.title,
+        start,
+        timeZone: userSettings?.timeZone || "UTC",
+        manageUrl,
+      });
       return NextResponse.json(
         {
           booking: {
@@ -171,6 +194,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             start: booking.start,
             end: booking.end,
             title: link.title,
+            managePath,
+            emailSent,
           },
         },
         { status: 201 }

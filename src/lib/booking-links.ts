@@ -10,6 +10,11 @@ export function generateBookingSlug(): string {
   return randomBytes(9).toString("base64url");
 }
 
+/** Generates a high-entropy guest capability token for managing one booking. */
+export function generateBookingManageToken(): string {
+  return randomBytes(24).toString("base64url");
+}
+
 /** Validates a booking-link title. */
 export function validBookingTitle(value: unknown): value is string {
   return (

@@ -246,6 +246,7 @@ model Booking {
   start      DateTime
   end        DateTime
   eventId    String?        @unique
+  manageToken String?       @unique
   event      CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt

@@ -14,6 +14,7 @@ const publicRoutes = [
   "/api/auth/register",
   "/beta",
   "/book",
+  "/booking",
   "/terms",
   "/privacy",
   "/subscription/lifetime/success",

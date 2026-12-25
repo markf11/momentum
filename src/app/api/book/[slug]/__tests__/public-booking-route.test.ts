@@ -1,10 +1,14 @@
 import { availabilityForBookingLink } from "@/lib/booking-availability";
+import { sendBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
 
 jest.mock("@/lib/booking-availability", () => ({
   availabilityForBookingLink: jest.fn(),
+}));
+jest.mock("@/lib/email/booking-confirmation", () => ({
+  sendBookingConfirmationEmail: jest.fn(),
 }));
 jest.mock("@/lib/local-calendar", () => ({ ensureLocalCalendar: jest.fn() }));
 jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
@@ -18,15 +22,18 @@ const tx = {
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     bookingLink: { findFirst: jest.fn() },
+    userSettings: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   },
 }));
 
 const mockFindFirst = jest.mocked(prisma.bookingLink.findFirst);
+const mockFindUserSettings = jest.mocked(prisma.userSettings.findUnique);
 const mockTransaction = jest.mocked(prisma.$transaction);
 const mockAvailability = jest.mocked(availabilityForBookingLink);
 const mockEnsureLocalCalendar = jest.mocked(ensureLocalCalendar);
 const mockRequestReplan = jest.mocked(requestReplan);
+const mockSendEmail = jest.mocked(sendBookingConfirmationEmail);
 
 const link = {
   id: "link-1",
@@ -62,6 +69,10 @@ beforeEach(() => {
     },
   ] as never);
   mockEnsureLocalCalendar.mockResolvedValue({ id: "feed-1" } as never);
+  mockFindUserSettings.mockResolvedValue({
+    timeZone: "America/New_York",
+  } as never);
+  mockSendEmail.mockResolvedValue(true as never);
   tx.$executeRaw.mockResolvedValue(1 as never);
   tx.booking.findFirst.mockResolvedValue(null as never);
   tx.calendarEvent.create.mockResolvedValue({ id: "event-1" } as never);
@@ -112,8 +123,16 @@ describe("public booking route", () => {
         guestEmail: "guest@example.com",
         note: null,
         eventId: "event-1",
+        manageToken: expect.any(String),
       }),
     });
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        guestEmail: "guest@example.com",
+        timeZone: "America/New_York",
+        manageUrl: expect.stringContaining("/booking/"),
+      })
+    );
     expect(mockRequestReplan).toHaveBeenCalledWith("user-1");
   });
 
