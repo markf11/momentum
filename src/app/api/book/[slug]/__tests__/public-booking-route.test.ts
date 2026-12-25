@@ -5,6 +5,7 @@ import {
 } from "@/lib/email/booking-confirmation";
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { prisma } from "@/lib/prisma";
+import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
 
 jest.mock("@/lib/booking-availability", () => ({
@@ -15,6 +16,9 @@ jest.mock("@/lib/email/booking-confirmation", () => ({
   sendHostBookingCreatedEmail: jest.fn(),
 }));
 jest.mock("@/lib/local-calendar", () => ({ ensureLocalCalendar: jest.fn() }));
+jest.mock("@/lib/rate-limit", () => ({
+  enforcePublicBookingRateLimit: jest.fn(),
+}));
 jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
 
 const tx = {
@@ -42,6 +46,7 @@ const mockFindNotificationSettings = jest.mocked(
 const mockTransaction = jest.mocked(prisma.$transaction);
 const mockAvailability = jest.mocked(availabilityForBookingLink);
 const mockEnsureLocalCalendar = jest.mocked(ensureLocalCalendar);
+const mockRateLimit = jest.mocked(enforcePublicBookingRateLimit);
 const mockRequestReplan = jest.mocked(requestReplan);
 const mockSendEmail = jest.mocked(sendBookingConfirmationEmail);
 const mockHostEmail = jest.mocked(sendHostBookingCreatedEmail);
@@ -74,6 +79,7 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRateLimit.mockResolvedValue(null as never);
   mockFindFirst.mockResolvedValue(link as never);
   mockAvailability.mockResolvedValue([
     {
@@ -219,6 +225,26 @@ describe("public booking route", () => {
     expect(response.status).toBe(409);
     expect(tx.calendarEvent.create).not.toHaveBeenCalled();
     expect(tx.booking.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects rate-limited booking creation before loading the link", async () => {
+    mockRateLimit.mockResolvedValueOnce({ status: 429 } as never);
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          start: "2027-03-08T14:00:00.000Z",
+          guestName: "Guest",
+          guestEmail: "guest@example.com",
+        }),
+        params("slug-1")
+      )
+    );
+
+    expect(response.status).toBe(429);
+    expect(mockRateLimit).toHaveBeenCalledWith(expect.anything(), "create");
+    expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
   it("rejects a slot that is not currently available", async () => {
