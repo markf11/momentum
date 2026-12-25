@@ -1,6 +1,17 @@
 import { newDate } from "@/lib/date-utils";
-import { sendBookingConfirmationEmail } from "@/lib/email/booking-confirmation";
-import { getBookingConfirmationTemplate } from "@/lib/email/templates/booking-confirmation";
+import {
+  sendBookingCancellationEmail,
+  sendBookingConfirmationEmail,
+} from "@/lib/email/booking-confirmation";
+import {
+  getBookingCancellationTemplate,
+  getBookingConfirmationTemplate,
+  getBookingRescheduledTemplate,
+} from "@/lib/email/templates/booking-confirmation";
+
+jest.mock("@/lib/logger", () => ({
+  logger: { info: jest.fn(), error: jest.fn() },
+}));
 
 describe("booking confirmation email", () => {
   it("escapes guest-controlled HTML in the template", () => {
@@ -15,6 +26,37 @@ describe("booking confirmation email", () => {
     expect(html).not.toContain('<script>alert("x")</script>');
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
     expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+  });
+
+  it("escapes guest-controlled HTML in lifecycle templates", () => {
+    const input = {
+      guestName: "<b>Guest</b>",
+      title: "<em>Call</em>",
+      formattedStart: "Monday, March 8, 2027 at 9:00 AM EST",
+      manageUrl: "http://localhost/booking/token",
+    };
+
+    const rescheduled = getBookingRescheduledTemplate(input);
+    const cancelled = getBookingCancellationTemplate(input);
+
+    expect(rescheduled).toContain("Booking rescheduled");
+    expect(rescheduled).toContain("&lt;b&gt;Guest&lt;/b&gt;");
+    expect(rescheduled).toContain(input.manageUrl);
+    expect(cancelled).toContain("Booking cancelled");
+    expect(cancelled).toContain("&lt;em&gt;Call&lt;/em&gt;");
+    expect(cancelled).not.toContain("<em>Call</em>");
+  });
+
+  it("returns false instead of throwing when email preparation fails", async () => {
+    await expect(
+      sendBookingCancellationEmail({
+        guestName: "Guest",
+        guestEmail: "guest@example.com",
+        title: "Intro call",
+        start: newDate("2027-03-08T14:00:00Z"),
+        timeZone: "Not/AZone",
+      })
+    ).resolves.toBe(false);
   });
 
   it("returns false without throwing when Resend is not configured", async () => {

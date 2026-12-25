@@ -1,3 +1,9 @@
+# Booking notification milestone
+
+- [x] Implement reschedule and cancellation email helpers and templates
+- [x] Send lifecycle emails from booking manage APIs
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+
 # Booking lifecycle milestone
 
 - [x] Add secure booking manage-token persistence and migration

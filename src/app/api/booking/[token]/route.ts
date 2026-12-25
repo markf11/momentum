@@ -4,6 +4,10 @@ import type { Prisma } from "@prisma/client";
 
 import { availabilityForBookingLink } from "@/lib/booking-availability";
 import { newDate } from "@/lib/date-utils";
+import {
+  sendBookingCancellationEmail,
+  sendBookingRescheduledEmail,
+} from "@/lib/email/booking-confirmation";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -18,6 +22,8 @@ type BookingWithLink = Prisma.BookingGetPayload<{
 
 class BookingInactiveError extends Error {}
 
+class BookingChangedError extends Error {}
+
 /** Finds one guest-manageable booking by its secret capability token. */
 async function findBooking(token: string): Promise<BookingWithLink | null> {
   return prisma.booking.findUnique({
@@ -31,6 +37,14 @@ function bookingDurationMinutes(booking: BookingWithLink): number {
     1,
     Math.round((booking.end.getTime() - booking.start.getTime()) / 60_000)
   );
+}
+
+/** Builds the absolute management URL embedded in guest lifecycle emails. */
+function manageUrlFor(request: NextRequest, token: string): string {
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin
+  ).replace(/\/$/, "");
+  return `${baseUrl}/booking/${token}`;
 }
 
 function serializeBooking(booking: BookingWithLink) {
@@ -54,10 +68,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     }
 
     const slots = booking.eventId
-      ? await availabilityForBookingLink(booking.link, newDate(), {
-          excludeBookingId: booking.id,
-          durationMinutes: bookingDurationMinutes(booking),
-        })
+      ? (
+          await availabilityForBookingLink(booking.link, newDate(), {
+            excludeBookingId: booking.id,
+            durationMinutes: bookingDurationMinutes(booking),
+          })
+        ).filter((slot) => slot.start.getTime() !== booking.start.getTime())
       : [];
     return NextResponse.json({ booking: serializeBooking(booking), slots });
   } catch (error) {
@@ -111,6 +127,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    if (start.getTime() === booking.start.getTime()) {
+      return NextResponse.json(
+        { error: "This booking is already at that time" },
+        { status: 400 }
+      );
+    }
     const durationMinutes = bookingDurationMinutes(booking);
     const end = newDate(start.getTime() + durationMinutes * 60_000);
     const slots = await availabilityForBookingLink(booking.link, newDate(), {
@@ -131,9 +153,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${booking.link.userId} FOR UPDATE`;
         const current = await tx.booking.findUnique({
           where: { id: booking.id },
-          select: { eventId: true },
+          select: { eventId: true, start: true, end: true },
         });
         if (!current?.eventId) throw new BookingInactiveError();
+        if (
+          current.start.getTime() !== booking.start.getTime() ||
+          current.end.getTime() !== booking.end.getTime()
+        ) {
+          throw new BookingChangedError();
+        }
 
         const overlappingBooking = await tx.booking.findFirst({
           where: {
@@ -166,6 +194,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         );
       }
       requestReplan(booking.link.userId);
+      const userSettings = await prisma.userSettings.findUnique({
+        where: { userId: booking.link.userId },
+        select: { timeZone: true },
+      });
+      const emailSent = await sendBookingRescheduledEmail({
+        guestName: booking.guestName,
+        guestEmail: booking.guestEmail,
+        title: booking.link.title,
+        start: updated.start,
+        timeZone: userSettings?.timeZone || "UTC",
+        manageUrl: manageUrlFor(request, token),
+      });
       return NextResponse.json({
         booking: {
           id: booking.id,
@@ -175,11 +215,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           end: updated.end,
           active: true,
         },
+        emailSent,
       });
     } catch (error) {
       if (error instanceof BookingInactiveError) {
         return NextResponse.json(
           { error: "This booking has been cancelled" },
+          { status: 409 }
+        );
+      }
+      if (error instanceof BookingChangedError) {
+        return NextResponse.json(
+          { error: "This booking was already rescheduled" },
           { status: 409 }
         );
       }
@@ -199,7 +246,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 }
 
 /** Cancels an active booking by deleting its local calendar event. */
-export async function DELETE(_request: NextRequest, { params }: RouteParams) {
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { token } = await params;
     const booking = await findBooking(token);
@@ -210,22 +257,37 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ cancelled: true, alreadyCancelled: true });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const cancelled = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${booking.link.userId} FOR UPDATE`;
       const current = await tx.booking.findUnique({
         where: { id: booking.id },
         select: { eventId: true },
       });
-      if (!current?.eventId) return;
+      if (!current?.eventId) return false;
 
       await tx.calendarEvent.deleteMany({ where: { id: current.eventId } });
       await tx.booking.update({
         where: { id: booking.id },
         data: { eventId: null },
       });
+      return true;
     });
+    if (!cancelled) {
+      return NextResponse.json({ cancelled: true, alreadyCancelled: true });
+    }
     requestReplan(booking.link.userId);
-    return NextResponse.json({ cancelled: true });
+    const userSettings = await prisma.userSettings.findUnique({
+      where: { userId: booking.link.userId },
+      select: { timeZone: true },
+    });
+    const emailSent = await sendBookingCancellationEmail({
+      guestName: booking.guestName,
+      guestEmail: booking.guestEmail,
+      title: booking.link.title,
+      start: booking.start,
+      timeZone: userSettings?.timeZone || "UTC",
+    });
+    return NextResponse.json({ cancelled: true, emailSent });
   } catch (error) {
     logger.error(
       "Failed to cancel booking",

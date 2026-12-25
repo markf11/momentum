@@ -27,7 +27,7 @@ The full set of design decisions is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 ## Roadmap
 
 - **Now:** standalone calendar inside the web app — local events and tasks, new scheduler, "Needs attention" view, and local-first booking links.
-- **Later:** Google Calendar sync hardening (events two-way, tasks one-way out as blocks), booking update/cancellation notifications and external-provider booking push, other providers.
+- **Later:** Google Calendar sync hardening (events two-way, tasks one-way out as blocks), host booking notifications and external-provider booking push, other providers.
 
 ## Running locally
 
@@ -52,7 +52,7 @@ Do not enable this on any instance reachable by other machines or the internet: 
 
 Create links under **Settings → Booking**. Anyone with a link can see the offered open slots and book one, so treat the URL as a shared capability. Slots are generated in the host's timezone on 15-minute boundaries, using either the default auto-schedule hours or an optional named work schedule. Confirmed bookings are stored only in Momentum's local calendar for now; they are not pushed back to Google/Outlook/CalDAV, and there is no CAPTCHA, rate limiting, or buffer configuration yet. Concurrent overlapping bookings are rejected in the database transaction.
 
-Each new booking has a secure management link shown on the confirmation page. Guests can use it to cancel or reschedule; rescheduling keeps the original booking duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Deleting a booking's local calendar event also releases that time and effectively cancels the booking locally. If `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured, Momentum sends an initial confirmation email containing the management link. Set `NEXT_PUBLIC_APP_URL` to the public app URL so emailed links point at the right host. Update/cancellation emails are not sent yet.
+Each new booking has a secure management link shown on the confirmation page. Guests can use it to cancel or reschedule; rescheduling keeps the original booking duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Deleting a booking's local calendar event also releases that time and effectively cancels the booking locally. If `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured, Momentum sends the guest an initial confirmation email containing the management link plus emails after successful management-link rescheduling or first-time cancellation. Set `NEXT_PUBLIC_APP_URL` to the public app URL so emailed links point at the right host. Host email notifications are not sent yet.
 
 ## Credits and licence
 

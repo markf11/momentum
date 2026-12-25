@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added guest booking lifecycle notifications: successful reschedules and first-time cancellations now send optional Resend emails without blocking or failing the booking action, while stale concurrent reschedules or cancellations do not duplicate notifications; the current booking time is also no longer offered as a rescheduling slot
 - Added booking lifecycle management: new bookings include secure guest management links, guests can cancel or reschedule from a public management page, rescheduling preserves the original booking duration, cancellations delete the local event and release the time, and optional Resend confirmation emails include the management link when configured
 - Added local-first booking links: users can create and manage shareable public links in Settings, guests can book open 15-minute-boundary slots, bookings become busy local calendar events that tasks re-plan around, and overlapping public bookings are rejected even across concurrent requests
 - Added flexible recurring task cadences: tasks can repeat a chosen number of times per week or month without fixed days, the scheduler places each occurrence on a distinct day and treats the period end as its deadline, and completing a scheduled occurrence reduces that period's remaining count
