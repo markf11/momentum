@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added local-first booking links: users can create and manage shareable public links in Settings, guests can book open 15-minute-boundary slots, bookings become busy local calendar events that tasks re-plan around, and overlapping public bookings are rejected even across concurrent requests
 - Added flexible recurring task cadences: tasks can repeat a chosen number of times per week or month without fixed days, the scheduler places each occurrence on a distinct day and treats the period end as its deadline, and completing a scheduled occurrence reduces that period's remaining count
 - Added per-event travel time: calendar events can reserve up to 24 hours before or after the visible event time, that padding blocks auto-scheduled tasks (including recurring event occurrences), and local events expose travel-time fields in the event editor
 - Added task dependencies for non-recurring tasks: tasks can be blocked by user-owned non-recurring tasks, dependents start only after blockers finish, cycles and cross-user references are rejected, completed/deleted blockers count as satisfied, and failed blockers surface a clear blocked warning

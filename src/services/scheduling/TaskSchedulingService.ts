@@ -17,6 +17,7 @@ import {
 import { minutesBeforeDeadline } from "@/lib/scheduler/fit";
 import { repushDirtyBlocks } from "@/lib/task-block-push";
 import { taskDependencyInclude } from "@/lib/task-dependencies";
+import { parseAutoScheduleWorkWeek } from "@/lib/work-week";
 
 import { ProjectStatus } from "@/types/project";
 import {
@@ -27,7 +28,11 @@ import {
   TimePreference,
 } from "@/types/task";
 
-import { toBusyEvents, withoutPushedEventEchoes } from "./busy-events";
+import {
+  mergeEventsById,
+  toBusyEvents,
+  withoutPushedEventEchoes,
+} from "./busy-events";
 import { filterEventsBySelectedCalendars } from "./calendar-selection";
 
 const LOG_SOURCE = "TaskSchedulingService";
@@ -87,24 +92,7 @@ function convertDbTask(task: DbTask): TaskWithRelations {
 }
 
 function parseWorkWeek(settings: DbSettings): WorkWeek {
-  try {
-    const parsed = JSON.parse(settings.workHours) as WorkWeek;
-    if (parsed.length === 7) return parsed;
-  } catch {
-    // Fall through to the legacy whole-hour settings.
-  }
-
-  let workDays: number[] = [];
-  try {
-    workDays = JSON.parse(settings.workDays) as number[];
-  } catch {
-    workDays = [];
-  }
-  const start = `${settings.workHourStart.toString().padStart(2, "0")}:00`;
-  const end = `${settings.workHourEnd.toString().padStart(2, "0")}:00`;
-  return Array.from({ length: 7 }, (_, day) =>
-    workDays.includes(day) ? { start, end } : null
-  );
+  return parseAutoScheduleWorkWeek(settings);
 }
 
 function schedulerPriority(value: string | null): SchedulerPriority {
@@ -155,22 +143,32 @@ export async function scheduleAllTasksForUser(
       },
     });
 
-    const [userSettings, tasks, existingBlocks, candidateEvents, feeds] =
-      await Promise.all([
-        prisma.userSettings.findUnique({ where: { userId } }),
-        prisma.task.findMany({
-          where: { userId, status: { not: TaskStatus.COMPLETED } },
-          include: schedulerTaskInclude,
-        }),
-        prisma.scheduledBlock.findMany({ where: { userId } }),
-        prisma.calendarEvent.findMany({
-          where: { feed: { userId, enabled: true } },
-        }),
-        prisma.calendarFeed.findMany({
-          where: { userId },
-          select: { id: true },
-        }),
-      ]);
+    const [
+      userSettings,
+      tasks,
+      existingBlocks,
+      candidateEvents,
+      bookedEventRows,
+      feeds,
+    ] = await Promise.all([
+      prisma.userSettings.findUnique({ where: { userId } }),
+      prisma.task.findMany({
+        where: { userId, status: { not: TaskStatus.COMPLETED } },
+        include: schedulerTaskInclude,
+      }),
+      prisma.scheduledBlock.findMany({ where: { userId } }),
+      prisma.calendarEvent.findMany({
+        where: { feed: { userId, enabled: true } },
+      }),
+      prisma.booking.findMany({
+        where: { link: { userId }, eventId: { not: null } },
+        select: { event: true },
+      }),
+      prisma.calendarFeed.findMany({
+        where: { userId },
+        select: { id: true },
+      }),
+    ]);
     // Pushed task blocks are projections of the plan, not independent busy time.
     const pushedBlockEventIds = new Set(
       [
@@ -178,16 +176,27 @@ export async function scheduleAllTasksForUser(
         ...existingBlocks.map((block) => block.externalEventId),
       ].filter((eventId): eventId is string => Boolean(eventId))
     );
+    // Guest bookings are real commitments: they block scheduling even when
+    // their local feed is disabled or omitted from "calendars to consider".
+    const bookingEvents = bookedEventRows.flatMap((row) =>
+      row.event ? [row.event] : []
+    );
+    const bookingEventIds = new Set(bookingEvents.map((event) => event.id));
+    const eventsWithBookings = mergeEventsById(candidateEvents, bookingEvents);
     const independentEvents = withoutPushedEventEchoes(
-      candidateEvents,
+      eventsWithBookings,
       pushedBlockEventIds
     );
     // "Calendars to consider": filtered here, before the engine sees them.
-    const busyEvents = filterEventsBySelectedCalendars(
+    const selectedEvents = filterEventsBySelectedCalendars(
       independentEvents,
       settings.selectedCalendars,
       feeds.map((feed) => feed.id)
     );
+    const guaranteedBookingEvents = independentEvents.filter((event) =>
+      bookingEventIds.has(event.id)
+    );
+    const busyEvents = mergeEventsById(selectedEvents, guaranteedBookingEvents);
 
     const blocksByTask = new Map<string, typeof existingBlocks>();
     for (const block of existingBlocks) {

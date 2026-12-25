@@ -171,6 +171,42 @@ function freeIntervals(
   return free.sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
+/**
+ * Returns the free work-time intervals in one rolling local-day horizon,
+ * using the same busy-event recurrence, transparency, all-day, and travel-time
+ * semantics as the task scheduler.
+ */
+export function availableIntervals(input: {
+  busyEvents?: SchedulerInput["busyEvents"];
+  workWeek: WorkWeek;
+  now: Date;
+  timeZone: string;
+  horizonDays: number;
+}): { start: Date; end: Date }[] {
+  const workWindows = buildWorkWindows(
+    input.now,
+    input.timeZone,
+    input.horizonDays,
+    input.workWeek
+  );
+  const firstDate = formatInTimeZone(input.now, input.timeZone, "yyyy-MM-dd");
+  const horizonEndMs = zonedInstant(
+    addCalendarDays(firstDate, input.horizonDays),
+    "00:00",
+    input.timeZone
+  );
+  const horizonEnd = new Date(horizonEndMs);
+  return freeIntervals(
+    workWindows,
+    expandBusyEvents(input, horizonEnd),
+    ceilToMinute(input.now.getTime()),
+    horizonEndMs
+  ).map((interval) => ({
+    start: new Date(interval.start),
+    end: new Date(interval.end),
+  }));
+}
+
 const TASK_FREQUENCIES: readonly number[] = [
   RRule.DAILY,
   RRule.WEEKLY,
@@ -850,7 +886,10 @@ function clampedTravelMs(value: number | undefined): number {
   );
 }
 
-function expandBusyEvents(input: SchedulerInput, horizonEnd: Date): Interval[] {
+function expandBusyEvents(
+  input: Pick<SchedulerInput, "busyEvents" | "now" | "timeZone">,
+  horizonEnd: Date
+): Interval[] {
   const intervals: Interval[] = [];
   for (const event of input.busyEvents ?? []) {
     if (event.busy === false) continue;

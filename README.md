@@ -20,13 +20,14 @@ Motion's core scheduler is a set of deterministic rules, yet it costs $29–49/m
 - Recurrence: fixed RRULE cadences plus flexible "3 times per week/month" cadences. Flexible instances can use any distinct day in their period, are due at the end of that week or month, and completions reduce the current period's remaining count.
 - Dependencies: a non-recurring task can be blocked by other non-recurring tasks and starts only after they finish. Completed or deleted blockers are satisfied; blockers that cannot be scheduled surface a blocked warning.
 - Travel time: local events can block extra time before and after the visible event for travel, including on recurring occurrences.
+- Booking links: public links let guests choose an open slot. Availability follows the host's work hours or a named schedule, busy/free events, travel time, locked task blocks, and existing bookings; movable auto-scheduled task blocks can still move. A confirmed booking becomes a busy local event and tasks re-plan around it. Booking events block scheduling even if their feed is later disabled or omitted from "calendars to consider".
 
 The full set of design decisions is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Roadmap
 
-- **Now:** standalone calendar inside the web app — local events and tasks, new scheduler, "Needs attention" view.
-- **Later:** Google Calendar sync hardening (events two-way, tasks one-way out as blocks), booking links and availability sharing, other providers.
+- **Now:** standalone calendar inside the web app — local events and tasks, new scheduler, "Needs attention" view, and local-first booking links.
+- **Later:** Google Calendar sync hardening (events two-way, tasks one-way out as blocks), booking notifications/cancellation/rescheduling and external-provider booking push, other providers.
 
 ## Running locally
 
@@ -46,6 +47,10 @@ Open http://localhost:3000 and complete the first-run setup to create your accou
 For a trusted local-only install, set `MOMENTUM_SINGLE_USER=true` in `.env` to skip the login screen. Momentum reuses the first existing admin/user (or the user named by `MOMENTUM_SINGLE_USER_EMAIL`) and creates a local admin on first launch if the database is empty.
 
 Do not enable this on any instance reachable by other machines or the internet: anyone who can reach the app can read and change its calendars, tasks, settings, and connected-provider tokens. Login remains the default and is required for multi-user or network-exposed installs.
+
+### Booking links
+
+Create links under **Settings → Booking**. Anyone with a link can see the offered open slots and book one, so treat the URL as a shared capability. Slots are generated in the host's timezone on 15-minute boundaries, using either the default auto-schedule hours or an optional named work schedule. Confirmed bookings are stored only in Momentum's local calendar for now; they are not pushed back to Google/Outlook/CalDAV, and there is no email confirmation, cancellation, rescheduling, CAPTCHA, rate limiting, or buffer configuration yet. Concurrent overlapping bookings are rejected in the database transaction. Deleting a booking's local calendar event releases that time and effectively cancels the booking locally, without notifying the guest.
 
 ## Credits and licence
 

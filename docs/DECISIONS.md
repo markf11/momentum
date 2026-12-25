@@ -123,6 +123,14 @@ The Motion model:
 - **Nothing is pushed to GitHub yet.** The user has not given push permission; work happens locally. `markf11` is the GitHub account when that changes.
 - Consequence for D3: the "verify Google OAuth before relying on the fork" check is no longer a blocker, because v1 doesn't use it. FluidCalendar's Google code paths stay in the tree but unused.
 
+## D18 — Booking links — ADOPTED (2026-12-25, implementation default, reversible)
+
+- **Local-first MVP:** public unguessable links create bookings as opaque events on the host's local Momentum calendar. They are not pushed to external providers yet.
+- **Availability:** slots start on 15-minute boundaries inside the host's default auto-schedule hours or an optional named work schedule. Busy/transparent semantics, recurring events, travel time, selected calendars, and locked task blocks match the scheduler. Movable auto-scheduled task blocks do not block guests because they can be re-planned.
+- **Bookings are commitments:** once created, a booking's event blocks task scheduling even if its feed is disabled or omitted from "calendars to consider". Deleting that local event releases the time and acts as a local cancellation, without guest notification.
+- **Concurrency:** public booking writes take a per-host transaction lock and reject overlapping bookings, including across different links.
+- **Deferred:** email confirmation, cancellation, rescheduling, buffers, CAPTCHA/rate limiting, and external-provider event push.
+
 ## Build order (agreed)
 
 1. Local `momentum` repo from FluidCalendar, docs moved over.
