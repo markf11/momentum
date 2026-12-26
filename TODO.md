@@ -2,7 +2,7 @@
 
 - [x] Add optional Turnstile verification helper and public booking enforcement
 - [x] Render and require the CAPTCHA on the public booking page when configured
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Public booking rate-limit milestone
 
