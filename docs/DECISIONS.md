@@ -133,7 +133,8 @@ The Motion model:
 - **Email:** guest confirmation, management-link reschedule, and management-link cancellation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking action. Repeated cancellations do not send duplicate email. Hosts with an account email also receive optional create/reschedule/cancel notifications, gated by the existing emailNotifications and event invite/update/cancellation preferences.
 - **Buffers:** links can reserve up to 240 minutes before or after a meeting. For the MVP, the visible booking plus both buffers must fit inside one open availability interval. Confirmed events store the buffers as travel padding, so they constrain both task scheduling and future bookings. Link edits apply only to future availability; existing booking events keep their stored padding, and rescheduling preserves it.
 - **Rate limiting:** public availability, creation, and guest-management endpoints use atomic PostgreSQL fixed-window buckets keyed by action and hashed client IP. Next.js does not expose the socket address to route handlers, so accurate per-client limiting requires a trusted reverse proxy that overwrites X-Forwarded-For or X-Real-IP; otherwise clients share the `unknown` bucket.
-- **Deferred:** CAPTCHA and external-provider event push.
+- **CAPTCHA:** booking creation can optionally require Cloudflare Turnstile. The public availability response exposes only the site key; creation verifies the token server-side with the fixed `booking` action and an exact hostname allowlist before booking-link lookup, input validation, availability rechecking, or any booking write occurs. A configured CAPTCHA fails closed when hostnames are missing or verification errors. Without Turnstile configuration, self-hosted installs keep the rate-limit-only behavior.
+- **Deferred:** external-provider event push.
 
 ## Build order (agreed)
 

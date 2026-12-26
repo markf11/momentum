@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added optional Cloudflare Turnstile protection for public booking creation: guests complete the widget when configured, and the server verifies the token, booking action, and exact frontend hostname before checking availability or writing a booking
 - Added database-backed rate limiting for public booking endpoints: availability and guest-management reads are limited to 60 requests per minute per client, booking creation to 10 requests per 10 minutes, and guest-management writes to 20 requests per 10 minutes, with hashed client keys and Retry-After responses
 - Added per-link booking buffers: booking links can reserve up to 240 minutes before or after meetings, buffers are stored as travel padding on confirmed booking events so they block both future bookings and auto-scheduled tasks, and rescheduling preserves the booking's original padding
 - Added optional host booking notifications: hosts with an account email receive Resend emails when guests create, reschedule, or cancel bookings, including guest contact details and notes, respecting host notification preferences, and without making booking actions depend on email delivery
