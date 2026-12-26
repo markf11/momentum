@@ -14,6 +14,7 @@ import {
 } from "@/lib/email/booking-confirmation";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "booking-manage-route";
@@ -72,8 +73,14 @@ function serializeBooking(booking: BookingWithLink) {
 }
 
 /** Returns booking details plus slots that can be used for rescheduling. */
-export async function GET(_request: NextRequest, { params }: RouteParams) {
+export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
+    const rateLimited = await enforcePublicBookingRateLimit(
+      request,
+      "manageRead"
+    );
+    if (rateLimited) return rateLimited;
+
     const { token } = await params;
     const booking = await findBooking(token);
     if (!booking) {
@@ -107,6 +114,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 /** Reschedules an active booking to another currently available slot. */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
+    const rateLimited = await enforcePublicBookingRateLimit(
+      request,
+      "manageWrite"
+    );
+    if (rateLimited) return rateLimited;
+
     const { token } = await params;
     const booking = await findBooking(token);
     if (!booking) {
@@ -314,6 +327,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 /** Cancels an active booking by deleting its local calendar event. */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
+    const rateLimited = await enforcePublicBookingRateLimit(
+      request,
+      "manageWrite"
+    );
+    if (rateLimited) return rateLimited;
+
     const { token } = await params;
     const booking = await findBooking(token);
     if (!booking) {

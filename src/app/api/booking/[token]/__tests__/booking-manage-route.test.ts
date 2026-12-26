@@ -7,6 +7,7 @@ import {
   sendHostBookingRescheduledEmail,
 } from "@/lib/email/booking-confirmation";
 import { prisma } from "@/lib/prisma";
+import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
 
 jest.mock("@/lib/booking-availability", () => ({
@@ -17,6 +18,9 @@ jest.mock("@/lib/email/booking-confirmation", () => ({
   sendBookingRescheduledEmail: jest.fn(),
   sendHostBookingCancellationEmail: jest.fn(),
   sendHostBookingRescheduledEmail: jest.fn(),
+}));
+jest.mock("@/lib/rate-limit", () => ({
+  enforcePublicBookingRateLimit: jest.fn(),
 }));
 jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
 
@@ -51,6 +55,7 @@ const mockFindNotificationSettings = jest.mocked(
 );
 const mockTransaction = jest.mocked(prisma.$transaction);
 const mockAvailability = jest.mocked(availabilityForBookingLink);
+const mockRateLimit = jest.mocked(enforcePublicBookingRateLimit);
 const mockRequestReplan = jest.mocked(requestReplan);
 const mockRescheduledEmail = jest.mocked(sendBookingRescheduledEmail);
 const mockCancellationEmail = jest.mocked(sendBookingCancellationEmail);
@@ -109,6 +114,7 @@ const params = { params: Promise.resolve({ token: "token-1" }) };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRateLimit.mockResolvedValue(null as never);
   mockFindBooking.mockResolvedValue(booking as never);
   mockAvailability.mockResolvedValue([replacementSlot] as never);
   mockFindUserSettings.mockResolvedValue({
@@ -169,6 +175,17 @@ describe("booking management route", () => {
         bufferAfterMinutes: 10,
       }
     );
+  });
+
+  it("rejects rate-limited management reads before loading the booking", async () => {
+    mockRateLimit.mockResolvedValueOnce({ status: 429 } as never);
+    const { GET } = await import("../route");
+
+    const response = assertResponse(await GET(request(), params));
+
+    expect(response.status).toBe(429);
+    expect(mockRateLimit).toHaveBeenCalledWith(expect.anything(), "manageRead");
+    expect(mockFindBooking).not.toHaveBeenCalled();
   });
 
   it("does not offer the booking's current time as a rescheduling slot", async () => {

@@ -17,6 +17,7 @@ import {
 import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
 
 const LOG_SOURCE = "public-booking-route";
@@ -33,8 +34,14 @@ async function findActiveLink(slug: string) {
 }
 
 /** Returns public booking-link metadata and currently bookable slots. */
-export async function GET(_request: NextRequest, { params }: RouteParams) {
+export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
+    const rateLimited = await enforcePublicBookingRateLimit(
+      request,
+      "availability"
+    );
+    if (rateLimited) return rateLimited;
+
     const { slug } = await params;
     const link = await findActiveLink(slug);
     if (!link) {
@@ -69,6 +76,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 /** Books one currently available public slot into the host's local calendar. */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    const rateLimited = await enforcePublicBookingRateLimit(request, "create");
+    if (rateLimited) return rateLimited;
+
     const { slug } = await params;
     const link = await findActiveLink(slug);
     if (!link) {

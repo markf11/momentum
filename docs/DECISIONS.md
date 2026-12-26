@@ -132,7 +132,8 @@ The Motion model:
 - **Management:** bookings created after the lifecycle feature carry a high-entropy management token. Guests can cancel or reschedule through that capability link; rescheduling preserves the original duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Legacy rows without tokens are not manageable. The current booking time is not offered as a new slot, and a stale concurrent reschedule loses with a conflict rather than overwriting the newer time.
 - **Email:** guest confirmation, management-link reschedule, and management-link cancellation emails are optional and depend on the existing Resend configuration; missing or failing email configuration must never fail a booking action. Repeated cancellations do not send duplicate email. Hosts with an account email also receive optional create/reschedule/cancel notifications, gated by the existing emailNotifications and event invite/update/cancellation preferences.
 - **Buffers:** links can reserve up to 240 minutes before or after a meeting. For the MVP, the visible booking plus both buffers must fit inside one open availability interval. Confirmed events store the buffers as travel padding, so they constrain both task scheduling and future bookings. Link edits apply only to future availability; existing booking events keep their stored padding, and rescheduling preserves it.
-- **Deferred:** CAPTCHA/rate limiting and external-provider event push.
+- **Rate limiting:** public availability, creation, and guest-management endpoints use atomic PostgreSQL fixed-window buckets keyed by action and hashed client IP. Next.js does not expose the socket address to route handlers, so accurate per-client limiting requires a trusted reverse proxy that overwrites X-Forwarded-For or X-Real-IP; otherwise clients share the `unknown` bucket.
+- **Deferred:** CAPTCHA and external-provider event push.
 
 ## Build order (agreed)
 
