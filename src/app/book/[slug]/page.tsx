@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import Script from "next/script";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,32 @@ type AvailabilityResponse = {
     horizonDays: number;
   };
   slots: PublicBookingSlot[];
+  captcha?: {
+    required: boolean;
+    siteKey: string | null;
+    provider: "turnstile" | null;
+  };
 };
+
+type TurnstileApi = {
+  render: (
+    element: HTMLElement,
+    options: {
+      sitekey: string;
+      action: string;
+      callback: (token: string) => void;
+      "expired-callback"?: () => void;
+      "error-callback"?: () => void;
+    }
+  ) => string;
+  reset: (widgetId?: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
 
 function formatDay(iso: string): string {
   return newDate(iso).toLocaleDateString(undefined, {
@@ -69,6 +95,9 @@ export default function PublicBookingPage() {
     managePath?: string;
     emailSent?: boolean;
   } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captchaContainerRef = useRef<HTMLDivElement>(null);
+  const captchaWidgetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +119,38 @@ export default function PublicBookingPage() {
       cancelled = true;
     };
   }, [slug]);
+
+  const captcha = availability?.captcha;
+  const renderCaptcha = useCallback(() => {
+    const container = captchaContainerRef.current;
+    if (
+      !captcha?.required ||
+      !captcha.siteKey ||
+      !container ||
+      container.childElementCount > 0 ||
+      !window.turnstile
+    ) {
+      return;
+    }
+    captchaWidgetIdRef.current = window.turnstile.render(container, {
+      sitekey: captcha.siteKey,
+      action: "booking",
+      callback: setCaptchaToken,
+      "expired-callback": () => setCaptchaToken(null),
+      "error-callback": () => setCaptchaToken(null),
+    });
+  }, [captcha?.required, captcha?.siteKey]);
+
+  useEffect(() => {
+    renderCaptcha();
+  }, [renderCaptcha]);
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    if (window.turnstile && captchaWidgetIdRef.current) {
+      window.turnstile.reset(captchaWidgetIdRef.current);
+    }
+  };
 
   const groupedSlots = useMemo(() => {
     const groups = new Map<string, PublicBookingSlot[]>();
@@ -113,6 +174,7 @@ export default function PublicBookingPage() {
           guestName: guestName.trim(),
           guestEmail: guestEmail.trim(),
           note,
+          captchaToken,
         }),
       });
       const data = await response.json().catch(() => null);
@@ -125,6 +187,7 @@ export default function PublicBookingPage() {
         error instanceof Error ? error.message : "Could not book this slot"
       );
     } finally {
+      resetCaptcha();
       setSubmitting(false);
     }
   };
@@ -185,6 +248,13 @@ export default function PublicBookingPage() {
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-5xl p-4 py-8 md:p-8">
+      {captcha?.required && (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onReady={renderCaptcha}
+        />
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{availability.link.title}</CardTitle>
@@ -262,6 +332,17 @@ export default function PublicBookingPage() {
                 rows={4}
               />
             </div>
+            {captcha?.required && (
+              <div>
+                <Label>Verification</Label>
+                <div ref={captchaContainerRef} className="mt-2 min-h-[65px]" />
+                {!captchaToken && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Complete the verification before booking.
+                  </p>
+                )}
+              </div>
+            )}
             {submitError && (
               <div className="text-sm text-destructive">{submitError}</div>
             )}
@@ -272,6 +353,7 @@ export default function PublicBookingPage() {
                 !selectedSlot ||
                 !guestName.trim() ||
                 !guestEmail.trim() ||
+                (captcha?.required === true && !captchaToken) ||
                 submitting
               }
               onClick={submitBooking}

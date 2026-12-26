@@ -19,6 +19,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
+import { bookingCaptchaConfig, verifyBookingCaptcha } from "@/lib/turnstile";
 
 const LOG_SOURCE = "public-booking-route";
 
@@ -59,6 +60,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         horizonDays: link.horizonDays,
       },
       slots,
+      captcha: bookingCaptchaConfig(),
     });
   } catch (error) {
     logger.error(
@@ -80,6 +82,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (rateLimited) return rateLimited;
 
     const { slug } = await params;
+    const body = await request.json();
+    if (!(await verifyBookingCaptcha(body.captchaToken, request))) {
+      return NextResponse.json(
+        { error: "CAPTCHA verification failed" },
+        { status: 403 }
+      );
+    }
     const link = await findActiveLink(slug);
     if (!link) {
       return NextResponse.json(
@@ -88,7 +97,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const body = await request.json();
     if (!validGuestName(body.guestName)) {
       return NextResponse.json(
         { error: "Guest name is required" },
