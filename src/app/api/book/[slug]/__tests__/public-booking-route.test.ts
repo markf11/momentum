@@ -7,6 +7,7 @@ import { ensureLocalCalendar } from "@/lib/local-calendar";
 import { prisma } from "@/lib/prisma";
 import { enforcePublicBookingRateLimit } from "@/lib/rate-limit";
 import { requestReplan } from "@/lib/replan-coordinator";
+import { bookingCaptchaConfig, verifyBookingCaptcha } from "@/lib/turnstile";
 
 jest.mock("@/lib/booking-availability", () => ({
   availabilityForBookingLink: jest.fn(),
@@ -20,6 +21,10 @@ jest.mock("@/lib/rate-limit", () => ({
   enforcePublicBookingRateLimit: jest.fn(),
 }));
 jest.mock("@/lib/replan-coordinator", () => ({ requestReplan: jest.fn() }));
+jest.mock("@/lib/turnstile", () => ({
+  bookingCaptchaConfig: jest.fn(),
+  verifyBookingCaptcha: jest.fn(),
+}));
 
 const tx = {
   $executeRaw: jest.fn(),
@@ -50,6 +55,8 @@ const mockRateLimit = jest.mocked(enforcePublicBookingRateLimit);
 const mockRequestReplan = jest.mocked(requestReplan);
 const mockSendEmail = jest.mocked(sendBookingConfirmationEmail);
 const mockHostEmail = jest.mocked(sendHostBookingCreatedEmail);
+const mockCaptchaConfig = jest.mocked(bookingCaptchaConfig);
+const mockVerifyCaptcha = jest.mocked(verifyBookingCaptcha);
 
 const link = {
   id: "link-1",
@@ -93,6 +100,12 @@ beforeEach(() => {
   } as never);
   mockSendEmail.mockResolvedValue(true as never);
   mockHostEmail.mockResolvedValue(true as never);
+  mockCaptchaConfig.mockReturnValue({
+    required: false,
+    siteKey: null,
+    provider: null,
+  });
+  mockVerifyCaptcha.mockResolvedValue(true as never);
   mockFindUser.mockResolvedValue({ email: "host@example.com" } as never);
   mockFindNotificationSettings.mockResolvedValue({
     emailNotifications: true,
@@ -225,6 +238,53 @@ describe("public booking route", () => {
     expect(response.status).toBe(409);
     expect(tx.calendarEvent.create).not.toHaveBeenCalled();
     expect(tx.booking.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects booking creation when CAPTCHA verification fails", async () => {
+    mockVerifyCaptcha.mockResolvedValueOnce(false as never);
+    const { POST } = await import("../route");
+
+    const response = assertResponse(
+      await POST(
+        jsonRequest({
+          start: "2027-03-08T14:00:00.000Z",
+          guestName: "Guest",
+          guestEmail: "guest@example.com",
+          captchaToken: "bad-token",
+        }),
+        params("slug-1")
+      )
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockVerifyCaptcha).toHaveBeenCalledWith(
+      "bad-token",
+      expect.anything()
+    );
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockAvailability).not.toHaveBeenCalled();
+    expect(tx.calendarEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("includes public CAPTCHA configuration in availability responses", async () => {
+    mockCaptchaConfig.mockReturnValueOnce({
+      required: true,
+      siteKey: "site-key",
+      provider: "turnstile",
+    });
+    const { GET } = await import("../route");
+
+    const response = assertResponse(
+      await GET(jsonRequest({}), params("slug-1"))
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.captcha).toEqual({
+      required: true,
+      siteKey: "site-key",
+      provider: "turnstile",
+    });
   });
 
   it("rejects rate-limited booking creation before loading the link", async () => {
