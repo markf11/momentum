@@ -4,7 +4,7 @@
 - [x] Fix recurring calendar events rendering in future weeks
 - [x] Fix narrow/mobile week-view layout
 - [x] Fix booking-link deletion semantics for existing bookings
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Public booking CAPTCHA milestone
 
