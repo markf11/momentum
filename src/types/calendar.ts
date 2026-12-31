@@ -67,6 +67,7 @@ export interface CalendarEvent {
   isMaster: boolean;
   masterEventId?: string;
   recurringEventId?: string;
+  isExpandedInstance?: boolean;
   // Extended properties for custom data
   extendedProps?: ExtendedEventProps;
 }

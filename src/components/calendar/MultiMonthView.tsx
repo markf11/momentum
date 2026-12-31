@@ -66,7 +66,9 @@ export function MultiMonthView({
   const [isTask, setIsTask] = useState(false);
   const [quickViewBlockId, setQuickViewBlockId] = useState<string | null>(null);
   const eventModalStore = useEventModalStore();
-  const [clickedElement, setClickedElement] = useState<HTMLElement | null>(null);
+  const [clickedElement, setClickedElement] = useState<HTMLElement | null>(
+    null
+  );
 
   // Update events when the calendar view changes
   const handleDatesSet = useCallback(
@@ -166,9 +168,12 @@ export function MultiMonthView({
         setIsTask(true);
       }
     } else {
+      const eventId = item.isExpandedInstance
+        ? (item.masterEventId ?? itemId)
+        : itemId;
       const event = useCalendarStore
         .getState()
-        .events.find((e) => e.id === itemId);
+        .events.find((e) => e.id === eventId);
       setQuickViewItem(event as CalendarEvent);
       setIsTask(false);
     }

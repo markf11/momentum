@@ -160,6 +160,19 @@ describe("computeDropUpdate", () => {
     expect("mode" in result).toBe(false);
   });
 
+  it("blocks synthetic expanded recurrence instances", () => {
+    const item = makeEvent({
+      isRecurring: true,
+      masterEventId: "evt-master",
+      isExpandedInstance: true,
+    });
+
+    expect(computeDropUpdate(makeChange(item), feeds)).toEqual({
+      kind: "blocked",
+      reason: "Edit the recurring series instead of dragging this occurrence",
+    });
+  });
+
   it("blocks events whose feed is missing", () => {
     const item = makeEvent({ feedId: "feed-gone" });
     const result = computeDropUpdate(makeChange(item), feeds);
@@ -223,6 +236,15 @@ describe("getEventEditability", () => {
 
   it("locks all-day events", () => {
     expect(getEventEditability(makeEvent({ allDay: true }), feeds)).toEqual({
+      startEditable: false,
+      durationEditable: false,
+    });
+  });
+
+  it("locks synthetic expanded recurrence instances", () => {
+    expect(
+      getEventEditability(makeEvent({ isExpandedInstance: true }), feeds)
+    ).toEqual({
       startEditable: false,
       durationEditable: false,
     });
