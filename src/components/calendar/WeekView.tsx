@@ -67,7 +67,9 @@ export function WeekView({ currentDate, onDateClick }: WeekViewProps) {
   const [isTask, setIsTask] = useState(false);
   const [quickViewBlockId, setQuickViewBlockId] = useState<string | null>(null);
   const eventModalStore = useEventModalStore();
-  const [clickedElement, setClickedElement] = useState<HTMLElement | null>(null);
+  const [clickedElement, setClickedElement] = useState<HTMLElement | null>(
+    null
+  );
   const { handleEventDrop, handleEventResize } = useCalendarDragHandlers();
 
   // Update events when the calendar view changes
@@ -177,9 +179,12 @@ export function WeekView({ currentDate, onDateClick }: WeekViewProps) {
         setIsTask(true);
       }
     } else {
+      const eventId = item.isExpandedInstance
+        ? (item.masterEventId ?? itemId)
+        : itemId;
       const event = useCalendarStore
         .getState()
-        .events.find((e) => e.id === itemId);
+        .events.find((e) => e.id === eventId);
       setQuickViewItem(event as CalendarEvent);
       setIsTask(false);
     }
@@ -277,65 +282,69 @@ export function WeekView({ currentDate, onDateClick }: WeekViewProps) {
   );
 
   return (
-    <div className="h-full [&_.fc-daygrid-day-events]:!min-h-0 [&_.fc-daygrid-day-frame]:!min-h-0 [&_.fc-timegrid-axis-cushion]:!py-1 [&_.fc-timegrid-slot-label]:!py-1 [&_.fc-timegrid-slot]:!h-[35px]">
-      <FullCalendar
-        ref={calendarRef}
-        plugins={[timeGridPlugin, interactionPlugin]}
-        initialView="timeGridWeek"
-        headerToolbar={false}
-        initialDate={currentDate}
-        events={events}
-        nowIndicator={true}
-        allDaySlot={true}
-        slotMinTime="00:00:00"
-        slotMaxTime="24:00:00"
-        scrollTime={calendarSettings.workingHours.start}
-        expandRows={true}
-        slotEventOverlap={true}
-        stickyHeaderDates={true}
-        slotDuration="00:30:00"
-        timeZone="local"
-        displayEventEnd={true}
-        eventTimeFormat={{
-          hour: userSettings.timeFormat === "12h" ? "numeric" : "2-digit",
-          minute: "2-digit",
-          meridiem: userSettings.timeFormat === "12h" ? "short" : false,
-          hour12: userSettings.timeFormat === "12h",
-        }}
-        slotLabelFormat={{
-          hour: userSettings.timeFormat === "12h" ? "numeric" : "2-digit",
-          minute: "2-digit",
-          meridiem: userSettings.timeFormat === "12h" ? "short" : false,
-          hour12: userSettings.timeFormat === "12h",
-        }}
-        firstDay={userSettings.weekStartDay === "monday" ? 1 : 0}
-        businessHours={{
-          daysOfWeek: calendarSettings.workingHours.enabled
-            ? calendarSettings.workingHours.days
-            : [0, 1, 2, 3, 4, 5, 6],
-          startTime: calendarSettings.workingHours.start,
-          endTime: calendarSettings.workingHours.end,
-        }}
-        dayHeaderFormat={{
-          weekday: "short",
-          month: "numeric",
-          day: "numeric",
-          omitCommas: true,
-        }}
-        height="100%"
-        dateClick={(arg) => onDateClick?.(arg.date)}
-        eventClick={handleEventClick}
-        select={handleDateSelect}
-        selectable={true}
-        selectMirror={true}
-        datesSet={handleDatesSet}
-        eventContent={renderEventContent}
-        eventDrop={handleEventDrop}
-        eventResize={handleEventResize}
-        eventResizableFromStart={true}
-        snapDuration="00:15:00"
-        dragRevertDuration={250}
-      />
+    <div className="h-full">
+      <div className="h-full overflow-x-auto [&_.fc-daygrid-day-events]:!min-h-0 [&_.fc-daygrid-day-frame]:!min-h-0 [&_.fc-timegrid-axis-cushion]:!py-1 [&_.fc-timegrid-slot-label]:!py-1 [&_.fc-timegrid-slot]:!h-[35px]">
+        <div className="h-full min-w-[720px]">
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[timeGridPlugin, interactionPlugin]}
+            initialView="timeGridWeek"
+            headerToolbar={false}
+            initialDate={currentDate}
+            events={events}
+            nowIndicator={true}
+            allDaySlot={true}
+            slotMinTime="00:00:00"
+            slotMaxTime="24:00:00"
+            scrollTime={calendarSettings.workingHours.start}
+            expandRows={true}
+            slotEventOverlap={true}
+            stickyHeaderDates={true}
+            slotDuration="00:30:00"
+            timeZone="local"
+            displayEventEnd={true}
+            eventTimeFormat={{
+              hour: userSettings.timeFormat === "12h" ? "numeric" : "2-digit",
+              minute: "2-digit",
+              meridiem: userSettings.timeFormat === "12h" ? "short" : false,
+              hour12: userSettings.timeFormat === "12h",
+            }}
+            slotLabelFormat={{
+              hour: userSettings.timeFormat === "12h" ? "numeric" : "2-digit",
+              minute: "2-digit",
+              meridiem: userSettings.timeFormat === "12h" ? "short" : false,
+              hour12: userSettings.timeFormat === "12h",
+            }}
+            firstDay={userSettings.weekStartDay === "monday" ? 1 : 0}
+            businessHours={{
+              daysOfWeek: calendarSettings.workingHours.enabled
+                ? calendarSettings.workingHours.days
+                : [0, 1, 2, 3, 4, 5, 6],
+              startTime: calendarSettings.workingHours.start,
+              endTime: calendarSettings.workingHours.end,
+            }}
+            dayHeaderFormat={{
+              weekday: "short",
+              month: "numeric",
+              day: "numeric",
+              omitCommas: true,
+            }}
+            height="100%"
+            dateClick={(arg) => onDateClick?.(arg.date)}
+            eventClick={handleEventClick}
+            select={handleDateSelect}
+            selectable={true}
+            selectMirror={true}
+            datesSet={handleDatesSet}
+            eventContent={renderEventContent}
+            eventDrop={handleEventDrop}
+            eventResize={handleEventResize}
+            eventResizableFromStart={true}
+            snapDuration="00:15:00"
+            dragRevertDuration={250}
+          />
+        </div>
+      </div>
       {quickViewItem && (
         <EventQuickView
           isOpen={!!quickViewItem}

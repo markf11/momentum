@@ -239,7 +239,7 @@ export function BookingLinksSettings() {
   const deleteLink = async (id: string) => {
     if (
       !window.confirm(
-        "Delete this booking link? Existing booked events stay on the calendar."
+        "Delete this booking link? Its active bookings will be cancelled, their calendar events removed, and guests notified when email is configured."
       )
     )
       return;

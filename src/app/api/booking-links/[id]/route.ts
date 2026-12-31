@@ -7,8 +7,10 @@ import {
   validBookingHorizonDays,
   validBookingTitle,
 } from "@/lib/booking-links";
+import { sendBookingCancellationEmail } from "@/lib/email/booking-confirmation";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { requestReplan } from "@/lib/replan-coordinator";
 import { userOwnsWorkSchedule } from "@/lib/task-work-schedule";
 
 const LOG_SOURCE = "booking-link-route";
@@ -140,25 +142,74 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   }
 }
 
-/** Deletes a booking link. Already-created calendar events remain in place. */
+/**
+ * Deletes a booking link and cancels its active bookings by removing their
+ * local calendar events. Guests are notified on a best-effort basis after the
+ * deletion commits.
+ */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const auth = await authenticateRequest(request, LOG_SOURCE);
     if ("response" in auth) return auth.response;
 
     const { id } = await params;
-    const existing = await prisma.bookingLink.findFirst({
-      where: { id, userId: auth.userId },
-      select: { id: true },
+    const deleted = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "User" WHERE id = ${auth.userId} FOR UPDATE`;
+      const link = await tx.bookingLink.findFirst({
+        where: { id, userId: auth.userId },
+        select: {
+          id: true,
+          title: true,
+          bookings: {
+            where: { eventId: { not: null } },
+            select: {
+              id: true,
+              eventId: true,
+              guestName: true,
+              guestEmail: true,
+              start: true,
+            },
+          },
+        },
+      });
+      if (!link) return null;
+
+      const eventIds = link.bookings.flatMap((booking) =>
+        booking.eventId ? [booking.eventId] : []
+      );
+      if (eventIds.length > 0) {
+        await tx.calendarEvent.deleteMany({
+          where: { id: { in: eventIds } },
+        });
+      }
+      await tx.bookingLink.delete({ where: { id } });
+      return link;
     });
-    if (!existing) {
+
+    if (!deleted) {
       return NextResponse.json(
         { error: "Booking link not found" },
         { status: 404 }
       );
     }
 
-    await prisma.bookingLink.delete({ where: { id } });
+    requestReplan(auth.userId);
+    const userSettings = await prisma.userSettings.findUnique({
+      where: { userId: auth.userId },
+      select: { timeZone: true },
+    });
+    const timeZone = userSettings?.timeZone || "UTC";
+    await Promise.all(
+      deleted.bookings.map((booking) =>
+        sendBookingCancellationEmail({
+          guestName: booking.guestName,
+          guestEmail: booking.guestEmail,
+          title: deleted.title,
+          start: booking.start,
+          timeZone,
+        })
+      )
+    );
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     logger.error(

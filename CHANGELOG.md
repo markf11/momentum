@@ -81,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Deleting a booking link now cancels its active bookings instead of orphaning their calendar events: the events are removed in the deletion transaction, tasks re-plan around the released time, and guests receive best-effort cancellation emails when Resend is configured
 - Removed the hardcoded fallback NextAuth secret; deployments must configure `NEXTAUTH_SECRET` instead of relying on a publicly visible default
 - Auto-scheduling now treats events on every enabled external calendar as busy time, ignores all-day events and Momentum's own pushed task-block copies, and re-plans after external calendar syncs, event edits, or calendar enable/delete changes
 - Pushed Google task blocks are now maintained as one event per scheduled chunk and reconciled after each re-plan instead of one event spanning the first chunk start to the last chunk end
@@ -118,6 +119,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed recurring calendar events only rendering on their first occurrence: local recurring series now expand into later calendar ranges at their timezone-correct wall-clock times, while stored provider instances remain authoritative and malformed rules still show their first occurrence
+- Fixed guest-facing public booking and booking-management pages rendering without the application's global styles
+- Fixed the narrow-screen week calendar becoming an unreadable squeezed grid: the sidebar now overlays instead of consuming most phone-width screens, starts closed on small screens, and the week grid keeps a minimum readable width with horizontal scrolling
 - Fixed manual auto-scheduling leaving the Tasks list empty or incomplete when the store did not already contain every task; the complete schedule response is now treated as authoritative, including tasks whose auto-schedule toggle is off
 - Fixed updating plain non-recurring Google events through the recurring-instances API first, which could prevent pushed task blocks from being updated
 - Fixed the open calendar keeping stale scheduled task blocks after a calendar was enabled, disabled, or deleted until the page was manually reloaded

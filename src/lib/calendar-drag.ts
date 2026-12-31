@@ -53,9 +53,10 @@ export function getEventEditability(
     return { startEditable: editable, durationEditable: editable };
   }
 
-  if (item.allDay) {
+  if (item.allDay || item.isExpandedInstance) {
     // All-day events use date (not dateTime) in external APIs; dragging them
-    // risks converting them to timed events
+    // risks converting them to timed events. Synthetic recurrence instances
+    // have no provider/local row of their own, so they cannot be patched.
     return { startEditable: false, durationEditable: false };
   }
 
@@ -119,6 +120,13 @@ export function computeDropUpdate(
       );
     }
     return { kind: "task", taskId: props.taskId, updates };
+  }
+
+  if (item.isExpandedInstance) {
+    return {
+      kind: "blocked",
+      reason: "Edit the recurring series instead of dragging this occurrence",
+    };
   }
 
   const feed = feeds.find((f) => f.id === item.feedId);

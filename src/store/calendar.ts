@@ -1,9 +1,9 @@
-import { RRule } from "rrule";
 import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { newDate, normalizeAllDayDate } from "@/lib/date-utils";
+import { expandRecurrenceOccurrences } from "@/lib/recurrence-expansion";
 import { zonedDayAsLocalDate } from "@/lib/task-dates";
 import { DEFAULT_TASK_COLOR } from "@/lib/task-utils";
 
@@ -65,7 +65,8 @@ interface UIStore {
 export const useCalendarUIStore = create<UIStore>()(
   persist(
     (set) => ({
-      isSidebarOpen: true,
+      isSidebarOpen:
+        typeof window === "undefined" ? true : window.innerWidth >= 768,
       isHydrated: false,
       setSidebarOpen: (isOpen) => set({ isSidebarOpen: isOpen }),
       setHydrated: (hydrated) => set({ isHydrated: hydrated }),
@@ -126,7 +127,11 @@ interface CalendarStore extends CalendarState {
   refreshEvents: () => Promise<void>;
 
   // Get expanded events for a date range
-  getExpandedEvents: (start: Date, end: Date) => CalendarEvent[];
+  getExpandedEvents: (
+    start: Date,
+    end: Date,
+    expandInstances?: boolean
+  ) => CalendarEvent[];
 
   // New task-related methods
   getTasksAsEvents: (start: Date, end: Date) => CalendarEvent[];
@@ -152,7 +157,12 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   ) => {
     const { events } = get();
     const expandedEvents: CalendarEvent[] = [];
-    // console.log("Total events in store:", events.length);
+    const mastersWithStoredInstances = new Set(
+      events.flatMap((event) =>
+        event.masterEventId ? [event.masterEventId] : []
+      )
+    );
+    const timeZone = useSettingsStore.getState().user.timeZone;
 
     events.forEach((event) => {
       // Convert event dates to Date objects if they're not already
@@ -166,9 +176,15 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
         eventEnd = normalizeAllDayDate(eventEnd);
       }
 
-      // If it's a non-recurring event or an instance, add it directly
-      if (!event.isRecurring || !event.isMaster) {
-        // Check if the event overlaps with the date range
+      const isInstance = Boolean(event.masterEventId || event.recurringEventId);
+      const isSeriesSource = Boolean(
+        event.recurrenceRule &&
+          (event.isRecurring || event.isMaster) &&
+          !isInstance
+      );
+
+      // Non-recurring events and stored recurrence instances are authoritative rows.
+      if (!isSeriesSource) {
         if (eventStart <= end && eventEnd >= start) {
           expandedEvents.push({
             ...event,
@@ -179,57 +195,50 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
         return;
       }
 
-      // For master events, expand the recurrence
-      if (expandInstances && event.isMaster && event.recurrenceRule) {
-        try {
-          // Parse the recurrence rule
-          const rule = RRule.fromString(event.recurrenceRule);
-
-          // Calculate event duration in milliseconds
-          const duration = eventEnd.getTime() - eventStart.getTime();
-
-          // Get all occurrences between start and end dates
-          const occurrences = rule.between(start, end, true); // true = inclusive
-
-          // Create an event instance for each occurrence
-          occurrences.forEach((date) => {
-            // Check if there's a modified instance for this date
-            const instanceDate = newDate(date);
-            const hasModifiedInstance = events.some(
-              (e) =>
-                !e.isMaster &&
-                e.masterEventId === event.id &&
-                newDate(e.start).toDateString() === instanceDate.toDateString()
-            );
-
-            // Only add the occurrence if there's no modified instance
-            if (!hasModifiedInstance) {
-              expandedEvents.push({
-                ...event,
-                id: `${event.id}_${instanceDate.toISOString()}`, // Unique ID for the instance
-                start: instanceDate,
-                end: newDate(instanceDate.getTime() + duration),
-                isMaster: false,
-                masterEventId: event.id,
-              });
-            }
-          });
-        } catch (error) {
-          console.error("Failed to parse recurrence rule:", error);
-          console.log("recurrenceRule:", event.recurrenceRule);
-          // If we can't parse the rule, just show the original event
-          if (eventStart <= end && eventEnd >= start) {
-            expandedEvents.push({
-              ...event,
-              start: eventStart,
-              end: eventEnd,
-            });
-          }
-        }
+      if (
+        !expandInstances ||
+        mastersWithStoredInstances.has(event.id) ||
+        !event.recurrenceRule
+      ) {
+        return;
       }
+
+      const duration = eventEnd.getTime() - eventStart.getTime();
+      const occurrences = expandRecurrenceOccurrences(
+        event.recurrenceRule,
+        eventStart,
+        timeZone,
+        newDate(start.getTime() - duration),
+        end
+      );
+
+      if (occurrences.length === 0) {
+        // Unsupported rules still show their explicitly stored first occurrence.
+        if (eventStart <= end && eventEnd >= start) {
+          expandedEvents.push({
+            ...event,
+            start: eventStart,
+            end: eventEnd,
+          });
+        }
+        return;
+      }
+
+      occurrences.forEach((instanceDate) => {
+        const instanceEnd = newDate(instanceDate.getTime() + duration);
+        if (instanceDate > end || instanceEnd < start) return;
+        expandedEvents.push({
+          ...event,
+          id: `${event.id}_${instanceDate.toISOString()}`,
+          start: instanceDate,
+          end: instanceEnd,
+          isMaster: false,
+          masterEventId: event.id,
+          isExpandedInstance: true,
+        });
+      });
     });
 
-    // console.log("Returning expanded events:", expandedEvents.length);
     return expandedEvents;
   },
 
@@ -1051,7 +1060,7 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   // Get both events and tasks for the calendar
   getAllCalendarItems: (start: Date, end: Date) => {
     // console.log("Getting all calendar items:", { start, end });
-    const events = get().getExpandedEvents(start, end);
+    const events = get().getExpandedEvents(start, end, true);
     const taskEvents = get().getTasksAsEvents(start, end);
     return [...events, ...taskEvents];
   },

@@ -6,6 +6,7 @@ import { Providers } from "@/components/providers";
 import { getSingleUserSession } from "@/lib/auth/single-user";
 import { isSingleUserModeEnabled } from "@/lib/auth/single-user-config";
 
+import "./globals.css";
 import { metadata as baseMetadata } from "./metadata";
 
 export const metadata = baseMetadata;

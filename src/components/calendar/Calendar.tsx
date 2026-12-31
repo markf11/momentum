@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import dynamic from "next/dynamic";
+
 import { HiMenu } from "react-icons/hi";
 import { IoChevronBack, IoChevronForward } from "react-icons/io5";
 
@@ -12,8 +13,8 @@ import { MonthView } from "@/components/calendar/MonthView";
 import { MultiMonthView } from "@/components/calendar/MultiMonthView";
 import { WeekView } from "@/components/calendar/WeekView";
 
-import { addDays, formatDate, newDate, subDays } from "@/lib/date-utils";
 import { isSaasEnabled } from "@/lib/config";
+import { addDays, formatDate, newDate, subDays } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 
 import {
@@ -27,9 +28,10 @@ import { CalendarEvent, CalendarFeed } from "@/types/calendar";
 
 // Dynamically import the appropriate version of the LifetimeAccessBanner
 const LifetimeAccessBanner = dynamic(
-  () => import(`./LifetimeAccessBanner.${isSaasEnabled ? "saas" : "open"}`).then(
-    (mod) => mod.LifetimeAccessBanner
-  ),
+  () =>
+    import(`./LifetimeAccessBanner.${isSaasEnabled ? "saas" : "open"}`).then(
+      (mod) => mod.LifetimeAccessBanner
+    ),
   { ssr: false } // Disable SSR for this component to prevent import errors
 );
 
@@ -93,16 +95,17 @@ export function Calendar({
   };
 
   return (
-    <div className="flex h-full w-full">
+    <div className="relative flex h-full w-full">
       {/* Sidebar */}
       <aside
         className={cn(
-          "h-full w-80 flex-none border-r border-gray-200 bg-white",
+          "absolute inset-y-0 left-0 z-30 h-full w-80 flex-none border-r border-gray-200 bg-white shadow-xl md:relative md:z-auto md:shadow-none",
           "transform transition-transform duration-300 ease-in-out",
           !isHydrated && "opacity-0 duration-0",
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
+          isSidebarOpen
+            ? "translate-x-0 md:ml-0"
+            : "-translate-x-full md:-ml-80"
         )}
-        style={{ marginLeft: isSidebarOpen ? 0 : "-20rem" }}
       >
         <div className="flex h-full flex-col">
           {/* Feed Manager */}
