@@ -121,7 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed recurring calendar events only rendering on their first occurrence: local recurring series now expand into later calendar ranges at their timezone-correct wall-clock times, while stored provider instances remain authoritative and malformed rules still show their first occurrence
 - Fixed guest-facing public booking and booking-management pages rendering without the application's global styles
-- Fixed the narrow-screen week calendar becoming an unreadable squeezed grid: the sidebar now overlays instead of consuming most phone-width screens, starts closed on small screens, and the week grid keeps a minimum readable width with horizontal scrolling
+- Fixed the narrow-screen week calendar becoming an unreadable squeezed grid: the sidebar now overlays instead of consuming most phone-width screens, starts closed on small screens, can be closed from the overlay or backdrop, and the week grid keeps a minimum readable width with horizontal scrolling
 - Fixed manual auto-scheduling leaving the Tasks list empty or incomplete when the store did not already contain every task; the complete schedule response is now treated as authoritative, including tasks whose auto-schedule toggle is off
 - Fixed updating plain non-recurring Google events through the recurring-instances API first, which could prevent pushed task blocks from being updated
 - Fixed the open calendar keeping stale scheduled task blocks after a calendar was enabled, disabled, or deleted until the page was manually reloaded

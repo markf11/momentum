@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import dynamic from "next/dynamic";
 
 import { HiMenu } from "react-icons/hi";
-import { IoChevronBack, IoChevronForward } from "react-icons/io5";
+import { IoChevronBack, IoChevronForward, IoClose } from "react-icons/io5";
 
 import { DayView } from "@/components/calendar/DayView";
 import { FeedManager } from "@/components/calendar/FeedManager";
@@ -96,6 +96,15 @@ export function Calendar({
 
   return (
     <div className="relative flex h-full w-full">
+      {isSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-20 cursor-default bg-black/20 md:hidden"
+        />
+      )}
+
       {/* Sidebar */}
       <aside
         className={cn(
@@ -108,6 +117,17 @@ export function Calendar({
         )}
       >
         <div className="flex h-full flex-col">
+          <div className="flex h-12 flex-none items-center justify-end border-b border-gray-200 px-2 md:hidden">
+            <button
+              type="button"
+              aria-label="Close sidebar"
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-lg p-2 text-foreground hover:bg-muted"
+            >
+              <IoClose className="h-5 w-5" />
+            </button>
+          </div>
+
           {/* Feed Manager */}
           <div className="flex-1 overflow-y-auto">
             <FeedManager />
