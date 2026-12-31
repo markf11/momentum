@@ -5,6 +5,7 @@ import { createHmac } from "crypto";
 import { newDate } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { clientIpFromProxyHeaders } from "@/lib/proxy-headers";
 
 const LOG_SOURCE = "rate-limit";
 
@@ -23,13 +24,13 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
-/** Extracts the best available client IP from reverse-proxy headers. */
+/**
+ * Extracts the trusted client IP for rate limiting. Forwarded headers are
+ * ignored unless TRUST_PROXY_HEADERS is enabled; otherwise clients share the
+ * safe aggregate "unknown" bucket rather than being trusted to name themselves.
+ */
 export function clientIpForRateLimit(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  const firstForwarded = forwardedFor?.split(",")[0]?.trim();
-  if (firstForwarded) return firstForwarded;
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return realIp || "unknown";
+  return clientIpFromProxyHeaders(request) || "unknown";
 }
 
 function rateLimitKey(scope: string, clientIp: string): string {
@@ -82,8 +83,8 @@ export async function consumeRateLimit({
 
 /**
  * Enforces a public booking rate limit for one client IP. Deployments behind a
- * reverse proxy must overwrite X-Forwarded-For or X-Real-IP with the real
- * client address for accurate per-client keys.
+ * reverse proxy must enable TRUST_PROXY_HEADERS only when that proxy
+ * overwrites X-Forwarded-For or X-Real-IP with the real client address.
  */
 export async function enforcePublicBookingRateLimit(
   request: NextRequest,

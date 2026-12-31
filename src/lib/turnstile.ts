@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { logger } from "@/lib/logger";
+import { clientIpFromProxyHeaders } from "@/lib/proxy-headers";
 
 const LOG_SOURCE = "turnstile";
 const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -57,11 +58,7 @@ export async function verifyBookingCaptcha(
   }
 
   try {
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const remoteIp =
-      forwardedFor?.split(",")[0]?.trim() ||
-      request.headers.get("x-real-ip")?.trim() ||
-      undefined;
+    const remoteIp = clientIpFromProxyHeaders(request) ?? undefined;
     const body = new URLSearchParams({
       secret: process.env.TURNSTILE_SECRET as string,
       response: token,

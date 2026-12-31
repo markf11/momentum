@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added production security headers, including a content-security policy scoped to the application and Cloudflare Turnstile, frame denial, nosniff, strict-origin referrer policy and restrictive permissions policy
 - Added optional Cloudflare Turnstile protection for public booking creation: guests complete the widget when configured, and the server verifies the token, booking action, and exact frontend hostname before checking availability or writing a booking
 - Added database-backed rate limiting for public booking endpoints: availability and guest-management reads are limited to 60 requests per minute per client, booking creation to 10 requests per 10 minutes, and guest-management writes to 20 requests per 10 minutes, with hashed client keys and Retry-After responses
 - Added per-link booking buffers: booking links can reserve up to 240 minutes before or after meetings, buffers are stored as travel padding on confirmed booking events so they block both future bookings and auto-scheduled tasks, and rescheduling preserves the booking's original padding
@@ -81,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Public booking rate limiting and Turnstile remote-IP forwarding now ignore spoofable forwarded client headers unless `TRUST_PROXY_HEADERS=true` is explicitly enabled for a reverse proxy that strips or overwrites them; otherwise rate limits use the safe aggregate `unknown` bucket
 - Deleting a booking link now cancels its active bookings instead of orphaning their calendar events: the events are removed in the deletion transaction, tasks re-plan around the released time, and guests receive best-effort cancellation emails when Resend is configured
 - Removed the hardcoded fallback NextAuth secret; deployments must configure `NEXTAUTH_SECRET` instead of relying on a publicly visible default
 - Auto-scheduling now treats events on every enabled external calendar as busy time, ignores all-day events and Momentum's own pushed task-block copies, and re-plans after external calendar syncs, event edits, or calendar enable/delete changes

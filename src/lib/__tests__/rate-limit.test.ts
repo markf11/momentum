@@ -16,6 +16,7 @@ jest.mock("@/lib/logger", () => ({
 }));
 
 const mockQueryRaw = jest.mocked(prisma.$queryRaw);
+const originalEnv = { ...process.env };
 
 function request(headers: Record<string, string> = {}) {
   return new NextRequest("http://localhost/book/test", { headers });
@@ -23,10 +24,27 @@ function request(headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  delete process.env.TRUST_PROXY_HEADERS;
+});
+
+afterAll(() => {
+  process.env = originalEnv;
 });
 
 describe("clientIpForRateLimit", () => {
-  it("uses the first forwarded client IP", () => {
+  it("ignores spoofable forwarding headers by default", () => {
+    expect(
+      clientIpForRateLimit(
+        request({
+          "x-forwarded-for": "203.0.113.10",
+          "x-real-ip": "198.51.100.20",
+        })
+      )
+    ).toBe("unknown");
+  });
+
+  it("uses the first forwarded client IP when proxy headers are trusted", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
     expect(
       clientIpForRateLimit(
         request({ "x-forwarded-for": "203.0.113.10, 10.0.0.1" })
@@ -34,7 +52,8 @@ describe("clientIpForRateLimit", () => {
     ).toBe("203.0.113.10");
   });
 
-  it("falls back to X-Real-IP and then unknown", () => {
+  it("falls back to X-Real-IP and then unknown when trusted", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
     expect(
       clientIpForRateLimit(request({ "x-real-ip": "198.51.100.20" }))
     ).toBe("198.51.100.20");
@@ -72,6 +91,7 @@ describe("consumeRateLimit", () => {
 
 describe("enforcePublicBookingRateLimit", () => {
   it("uses a hashed key and returns no response while allowed", async () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
     mockQueryRaw.mockResolvedValueOnce([
       { count: 1, resetAt: newDate(Date.now() + 30_000) },
     ] as never);
