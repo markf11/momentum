@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added authenticated encryption at rest for Google/Outlook tokens and CalDAV passwords stored in provider accounts, including transparent decryption for provider clients, a startup migration for legacy plaintext rows, optional independent `MOMENTUM_CREDENTIALS_KEY` key material, and removal of legacy task-provider credential fields from the provider-list API response
 - Added production security headers, including a content-security policy scoped to the application and Cloudflare Turnstile, frame denial, nosniff, strict-origin referrer policy and restrictive permissions policy
 - Added optional Cloudflare Turnstile protection for public booking creation: guests complete the widget when configured, and the server verifies the token, booking action, and exact frontend hostname before checking availability or writing a booking
 - Added database-backed rate limiting for public booking endpoints: availability and guest-management reads are limited to 60 requests per minute per client, booking creation to 10 requests per 10 minutes, and guest-management writes to 20 requests per 10 minutes, with hashed client keys and Retry-After responses

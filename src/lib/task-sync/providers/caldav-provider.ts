@@ -8,6 +8,7 @@ import {
   ExtendedDAVClient,
 } from "@/lib/caldav-interfaces";
 import { logger } from "@/lib/logger";
+import { decryptProviderSecret } from "@/lib/provider-credential-crypto";
 
 import { Priority, Task, TaskStatus } from "@/types/task";
 
@@ -52,6 +53,11 @@ export class CalDAVTaskProvider implements TaskProviderInterface {
     private account: ConnectedAccount,
     client?: ExtendedDAVClient
   ) {
+    this.account = {
+      ...account,
+      accessToken: decryptProviderSecret(account.accessToken),
+      refreshToken: decryptProviderSecret(account.refreshToken) ?? null,
+    };
     this.client = client ?? null;
   }
 

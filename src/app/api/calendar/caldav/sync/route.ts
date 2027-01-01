@@ -55,8 +55,10 @@ export async function PUT(req: NextRequest) {
       logger.error(
         "Invalid CalDAV calendar",
         {
-          feed: JSON.stringify(feed),
-          timestamp: new Date().toISOString(),
+          feedId: feed?.id ?? feedId,
+          feedType: feed?.type ?? null,
+          hasAccount: !!feed?.account,
+          timestamp: newDate().toISOString(),
         },
         LOG_SOURCE
       );

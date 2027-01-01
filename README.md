@@ -56,6 +56,12 @@ Optional bot protection uses Cloudflare Turnstile. Set `TURNSTILE_SITE_KEY`, `TU
 
 Each new booking has a secure management link shown on the confirmation page. Guests can use it to cancel or reschedule; rescheduling keeps the original booking duration and excludes the current booking from availability, while cancellation deletes the local event and releases the time. Deleting a booking's local calendar event also releases that time and effectively cancels the booking locally. Deleting a booking link cancels its active bookings: their local calendar events are removed, the public link stops working, and guests receive best-effort cancellation emails when Resend is configured. If `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured, Momentum sends the guest an initial confirmation email containing the management link plus emails after successful management-link rescheduling or first-time cancellation. Set `NEXT_PUBLIC_APP_URL` to the public app URL so emailed links point at the right host. If the host account has an email address, Momentum also sends the host optional notifications when guests create, reschedule, or cancel bookings, respecting the host's email/event notification settings.
 
+### Provider credential encryption
+
+Google/Outlook tokens and CalDAV passwords are encrypted with authenticated encryption before they are written to PostgreSQL, and Momentum transparently decrypts them when a provider client needs them. When the server starts it runs a small idempotent migration that encrypts legacy plaintext `ConnectedAccount` and `TaskProvider` credential rows in place.
+
+Set `MOMENTUM_CREDENTIALS_KEY` to dedicated key material generated with `openssl rand -base64 32`. Keep it stable and backed up: changing or losing it makes existing encrypted provider credentials unreadable, requiring affected accounts to be reconnected. If it is blank, Momentum derives the credential key from `NEXTAUTH_SECRET`; in that fallback mode the NextAuth secret must also remain stable.
+
 ### Reverse proxy and security headers
 
 Momentum ignores `X-Forwarded-For` and `X-Real-IP` by default because directly exposed clients can forge them. Set `TRUST_PROXY_HEADERS=true` only when the instance sits behind a reverse proxy that strips or overwrites those headers with the real client address. This setting is also used for the optional Turnstile `remoteip` field. Terminate HTTPS at the proxy or before the app, redirect HTTP to HTTPS, and configure HSTS there once HTTPS is stable.

@@ -1,8 +1,8 @@
 /**
  * Next.js instrumentation hook: runs once when a server process starts.
- * Starts Momentum's in-process background re-plans (D15) on the Node.js
- * runtime only, never during `next build`, jest, or when
- * MOMENTUM_DISABLE_BACKGROUND=1.
+ * Starts Momentum's provider-credential migration and in-process background
+ * re-plans (D15) on the Node.js runtime only, never during `next build` or
+ * jest. `MOMENTUM_DISABLE_BACKGROUND=1` disables only the recurring re-plans.
  */
 export function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {

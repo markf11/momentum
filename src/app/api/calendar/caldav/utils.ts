@@ -1,6 +1,7 @@
 import { DAVClient } from "tsdav";
 
 import { logger } from "@/lib/logger";
+import { decryptProviderSecret } from "@/lib/provider-credential-crypto";
 
 const LOG_SOURCE = "CalDAVUtils";
 
@@ -240,7 +241,7 @@ export function normalizeCalDAVServerUrl(url: string): string {
  * Creates a DAVClient instance for CalDAV operations
  * @param serverUrl The CalDAV server URL
  * @param username The username for authentication
- * @param password The password for authentication
+ * @param password The plaintext password, or an encrypted stored credential to decrypt before authentication
  * @returns A configured DAVClient instance
  */
 export function createCalDAVClient(
@@ -252,7 +253,7 @@ export function createCalDAVClient(
     serverUrl,
     credentials: {
       username,
-      password,
+      password: decryptProviderSecret(password),
     },
     authMethod: "Basic" as const,
     defaultAccountType: "caldav" as const,

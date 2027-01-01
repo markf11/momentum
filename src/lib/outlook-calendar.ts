@@ -3,6 +3,7 @@ import { ConnectedAccount } from "@prisma/client";
 import { Frequency, RRule } from "rrule";
 
 import { logger } from "@/lib/logger";
+import { decryptProviderSecret } from "@/lib/provider-credential-crypto";
 
 import { useSettingsStore } from "@/store/settings";
 
@@ -72,6 +73,11 @@ export class OutlookCalendarService {
   private tokenManager: TokenManager;
 
   constructor(private account: ConnectedAccount) {
+    this.account = {
+      ...account,
+      accessToken: decryptProviderSecret(account.accessToken),
+      refreshToken: decryptProviderSecret(account.refreshToken) ?? null,
+    };
     this.tokenManager = TokenManager.getInstance();
     this.client = this.createClient();
   }

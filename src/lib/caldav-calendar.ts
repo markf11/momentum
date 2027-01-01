@@ -5,6 +5,7 @@ import { DAVDepth, DAVResponse, createDAVClient } from "tsdav";
 import { newDate, newDateFromYMD } from "@/lib/date-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { decryptProviderSecret } from "@/lib/provider-credential-crypto";
 
 import { CalendarEventWithFeed } from "@/types/calendar";
 
@@ -94,7 +95,13 @@ export class CalDAVCalendarService {
    * @param account Connected account with CalDAV credentials
    */
   constructor(private account: ConnectedAccount) {
-    // Initialize client when needed
+    // Prisma normally returns decrypted credentials already; decrypting here is
+    // backward-compatible defense-in-depth for raw/test account objects.
+    this.account = {
+      ...account,
+      accessToken: decryptProviderSecret(account.accessToken),
+      refreshToken: decryptProviderSecret(account.refreshToken) ?? null,
+    };
   }
 
   /**
