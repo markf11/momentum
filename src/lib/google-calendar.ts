@@ -1,10 +1,14 @@
 import { calendar_v3, google } from "googleapis";
 
+import { logger } from "@/lib/logger";
+import { providerErrorLogMetadata } from "@/lib/provider-error-log";
 import { useSettingsStore } from "@/store/settings";
 
 import { newDate, newDateFromYMD } from "./date-utils";
 import { createGoogleOAuthClient } from "./google";
 import { TokenManager } from "./token-manager";
+
+const LOG_SOURCE = "GoogleCalendar";
 
 type GoogleEvent = calendar_v3.Schema$Event;
 
@@ -255,7 +259,11 @@ export async function updateGoogleEvent(
     });
     return response.data;
   } catch (error) {
-    console.error("Failed to update Google Calendar event:", error);
+    logger.error(
+      "Failed to update Google Calendar event",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     throw error;
   }
 }
@@ -316,7 +324,11 @@ export async function deleteGoogleEvent(
       eventId,
     });
   } catch (error) {
-    console.error("Failed to delete Google Calendar event:", error);
+    logger.error(
+      "Failed to delete Google Calendar event",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     throw error;
   }
 }
@@ -364,7 +376,11 @@ export default async function getGoogleEvent(
           hasRecurrence: !!masterEvent.recurrence,
         });
       } catch (error) {
-        console.error("Failed to get master event:", error);
+        logger.error(
+          "Failed to get master event",
+          providerErrorLogMetadata(error),
+          LOG_SOURCE
+        );
         // If we can't get the master event, use the instance
         masterEvent = event;
       }
@@ -394,7 +410,11 @@ export default async function getGoogleEvent(
       instances,
     };
   } catch (error) {
-    console.error("Failed to sync Google Calendar event:", error);
+    logger.error(
+      "Failed to sync Google Calendar event",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     throw error;
   }
 }

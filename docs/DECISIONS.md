@@ -145,6 +145,12 @@ The Motion model:
 - **Key material:** `MOMENTUM_CREDENTIALS_KEY` is the preferred independent key material. If unset, Momentum derives a purpose-specific key from the already required `NEXTAUTH_SECRET` so existing self-hosted installs do not need a new mandatory variable. Either way, the effective key material must remain stable and backed up; losing or rotating it without a re-encryption migration makes stored credentials unreadable and requires account reconnection.
 - **Deferred:** formal key rotation and encryption of unrelated NextAuth/session data. The legacy `Account` table is not part of this decision because Momentum does not use it for calendar-provider tokens.
 
+## D20 — Provider error-log sanitization — ADOPTED (2027-01-01, implementation default, reversible)
+
+- **Safe metadata only:** provider OAuth, token-refresh, and Google/Outlook calendar API failure paths must not log raw HTTP client error objects. Those objects can carry request configuration, authorization headers, OAuth client secrets, or token payloads. `providerErrorLogMetadata` intentionally retains only coarse error type, status, and code fields.
+- **Scope:** the first enforcement covers Google calendar OAuth/sync/event helpers, Outlook authorization URL creation, and centralized Google/Outlook token refresh. Existing provider logs that already write only error-message strings are not mass-rewritten in this milestone.
+- **Deferred:** broader audit of provider error-message contents and non-error debug logging; those require provider-specific verification because useful diagnostics must be preserved without credential material.
+
 ## Build order (agreed)
 
 1. Local `momentum` repo from FluidCalendar, docs moved over.

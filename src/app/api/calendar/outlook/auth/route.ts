@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { getOutlookCredentials } from "@/lib/auth";
+import { logger } from "@/lib/logger";
+import { providerErrorLogMetadata } from "@/lib/provider-error-log";
 import {
   MICROSOFT_GRAPH_AUTH_ENDPOINTS,
   MICROSOFT_GRAPH_SCOPES,
 } from "@/lib/outlook";
+
+const LOG_SOURCE = "OutlookCalendarAuthAPI";
 
 export async function GET() {
   try {
@@ -26,7 +30,11 @@ export async function GET() {
     }?${params.toString()}`;
     return NextResponse.redirect(authUrl);
   } catch (error) {
-    console.error("Failed to generate Outlook auth URL:", error);
+    logger.error(
+      "Failed to generate Outlook auth URL",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     return NextResponse.redirect(
       `${process.env.NEXTAUTH_URL}/settings?error=outlook-auth-failed`
     );

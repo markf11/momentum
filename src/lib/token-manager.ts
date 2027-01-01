@@ -4,6 +4,7 @@ import { getOutlookCredentials } from "@/lib/auth";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { providerErrorLogMetadata } from "@/lib/provider-error-log";
 
 import { newDate } from "./date-utils";
 import { MICROSOFT_GRAPH_AUTH_ENDPOINTS } from "./outlook";
@@ -91,8 +92,12 @@ export class TokenManager {
         refreshToken: updatedAccount.refreshToken || undefined,
         expiresAt: updatedAccount.expiresAt,
       };
-    } catch {
-      logger.error("Failed to refresh Google tokens", {}, LOG_SOURCE);
+    } catch (error) {
+      logger.error(
+        "Failed to refresh Google tokens",
+        providerErrorLogMetadata(error),
+        LOG_SOURCE
+      );
       return null;
     }
   }
@@ -213,8 +218,12 @@ export class TokenManager {
         refreshToken: updatedAccount.refreshToken || undefined,
         expiresAt: updatedAccount.expiresAt,
       };
-    } catch {
-      logger.error("Failed to refresh Outlook tokens", {}, LOG_SOURCE);
+    } catch (error) {
+      logger.error(
+        "Failed to refresh Outlook tokens",
+        providerErrorLogMetadata(error),
+        LOG_SOURCE
+      );
       return null;
     }
   }
