@@ -2,7 +2,7 @@
 
 - [x] Add safe provider error metadata helpers
 - [x] Replace token-bearing provider console/error logging with sanitized logger metadata
-- [ ] Add regression tests, update CHANGELOG.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/docs, validate, and open a PR
 
 # Provider credential encryption milestone
 
