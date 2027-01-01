@@ -3,7 +3,7 @@
 - [x] Add authenticated encryption/decryption helpers for stored provider credentials
 - [x] Encrypt ConnectedAccount and TaskProvider tokens/passwords on writes and migrate plaintext rows
 - [x] Decrypt credentials transparently in provider/token services
-- [ ] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
 
 # Security header and proxy posture milestone
 
