@@ -31,14 +31,22 @@ export async function GET(request: NextRequest) {
 
     const userId = auth.userId;
 
-    // Get all providers for the user
+    // Get all providers for the user. Legacy token fields are credential
+    // material and must never be returned to the browser.
     const providers = await prisma.taskProvider.findMany({
       where: {
         userId,
       },
     });
 
-    return NextResponse.json(providers);
+    return NextResponse.json(
+      providers.map((provider) => {
+        const safeProvider = { ...provider } as Partial<typeof provider>;
+        delete safeProvider.accessToken;
+        delete safeProvider.refreshToken;
+        return safeProvider;
+      })
+    );
   } catch (error) {
     logger.error(
       "Failed to get task providers",

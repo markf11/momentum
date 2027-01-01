@@ -6,6 +6,7 @@ Use this checklist before opening an issue or buying a setup review. It focuses 
 
 - `NEXTAUTH_URL` matches the exact URL users open in the browser.
 - `NEXTAUTH_SECRET` is set to a long random value and is the same across restarts.
+- `MOMENTUM_CREDENTIALS_KEY` is set to generated key material and backed up, or deliberately left blank so Momentum derives the provider-credential key from the stable `NEXTAUTH_SECRET`.
 - `DATABASE_URL` points to the running Postgres database, not a local placeholder.
 - The app process can run migrations and write to the database.
 - The deployment exposes the same port your reverse proxy routes to.

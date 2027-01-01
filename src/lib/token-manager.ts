@@ -2,10 +2,13 @@ import { Prisma } from "@prisma/client";
 
 import { getOutlookCredentials } from "@/lib/auth";
 import { createGoogleOAuthClient } from "@/lib/google";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
 import { newDate } from "./date-utils";
 import { MICROSOFT_GRAPH_AUTH_ENDPOINTS } from "./outlook";
+
+const LOG_SOURCE = "TokenManager";
 
 export type Provider = "GOOGLE" | "OUTLOOK" | "CALDAV";
 
@@ -88,8 +91,8 @@ export class TokenManager {
         refreshToken: updatedAccount.refreshToken || undefined,
         expiresAt: updatedAccount.expiresAt,
       };
-    } catch (error) {
-      console.error("Failed to refresh Google tokens:", error);
+    } catch {
+      logger.error("Failed to refresh Google tokens", {}, LOG_SOURCE);
       return null;
     }
   }
@@ -210,8 +213,8 @@ export class TokenManager {
         refreshToken: updatedAccount.refreshToken || undefined,
         expiresAt: updatedAccount.expiresAt,
       };
-    } catch (error) {
-      console.error("Failed to refresh Outlook tokens:", error);
+    } catch {
+      logger.error("Failed to refresh Outlook tokens", {}, LOG_SOURCE);
       return null;
     }
   }

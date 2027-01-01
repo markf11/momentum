@@ -138,6 +138,13 @@ The Motion model:
 - **Deleting a link:** deleting a booking link cancels its active bookings rather than orphaning their calendar events. Active booking events are removed in the same serialized transaction, tasks re-plan afterward, and guests receive best-effort cancellation emails when Resend is configured.
 - **Deferred:** external-provider event push.
 
+## D19 — Provider credential encryption — ADOPTED (2027-01-01, implementation default, reversible)
+
+- **At-rest encryption:** Google/Outlook access and refresh tokens, CalDAV passwords stored in `ConnectedAccount.accessToken`, and legacy `TaskProvider` tokens are encrypted with AES-256-GCM before PostgreSQL writes. The `enc:v1` payload carries a random nonce and authentication tag; authenticated decryption fails closed on tampering or wrong key material.
+- **Transparent application reads:** the Prisma client encrypts credential fields on create/update/upsert and decrypts model reads, so provider services continue to use plaintext in memory. Legacy plaintext values still decrypt as themselves for backward compatibility; a startup migration uses raw SQL to find rows that are plaintext at rest and rewrites them through the encrypting Prisma path. The task-provider list API omits legacy credential fields rather than exposing decrypted or encrypted token material to the browser.
+- **Key material:** `MOMENTUM_CREDENTIALS_KEY` is the preferred independent key material. If unset, Momentum derives a purpose-specific key from the already required `NEXTAUTH_SECRET` so existing self-hosted installs do not need a new mandatory variable. Either way, the effective key material must remain stable and backed up; losing or rotating it without a re-encryption migration makes stored credentials unreadable and requires account reconnection.
+- **Deferred:** formal key rotation and encryption of unrelated NextAuth/session data. The legacy `Account` table is not part of this decision because Momentum does not use it for calendar-provider tokens.
+
 ## Build order (agreed)
 
 1. Local `momentum` repo from FluidCalendar, docs moved over.
