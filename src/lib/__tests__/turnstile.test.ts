@@ -23,6 +23,7 @@ beforeEach(() => {
   delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   delete process.env.TURNSTILE_SECRET;
   delete process.env.TURNSTILE_HOSTNAMES;
+  delete process.env.TRUST_PROXY_HEADERS;
   global.fetch = jest.fn();
 });
 
@@ -48,6 +49,7 @@ describe("booking Turnstile verification", () => {
     process.env.TURNSTILE_SITE_KEY = "site-key";
     process.env.TURNSTILE_SECRET = "secret";
     process.env.TURNSTILE_HOSTNAMES = "book.example.com";
+    process.env.TRUST_PROXY_HEADERS = "true";
     jest.mocked(global.fetch).mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -71,6 +73,27 @@ describe("booking Turnstile verification", () => {
     expect((init?.body as URLSearchParams).get("remoteip")).toBe(
       "198.51.100.10"
     );
+  });
+
+  it("omits the client IP when proxy headers are not trusted", async () => {
+    process.env.TURNSTILE_SITE_KEY = "site-key";
+    process.env.TURNSTILE_SECRET = "secret";
+    process.env.TURNSTILE_HOSTNAMES = "book.example.com";
+    jest.mocked(global.fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        action: "booking",
+        hostname: "book.example.com",
+      }),
+    } as Response);
+
+    await expect(
+      verifyBookingCaptcha("token", requestWithIp("198.51.100.10"))
+    ).resolves.toBe(true);
+
+    const [, init] = jest.mocked(global.fetch).mock.calls[0];
+    expect((init?.body as URLSearchParams).get("remoteip")).toBeNull();
   });
 
   it.each([

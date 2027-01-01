@@ -1,3 +1,9 @@
+# Security header and proxy posture milestone
+
+- [x] Add secure default client-IP handling for rate limits
+- [x] Add baseline HTTP security headers
+- [x] Add regression tests, update CHANGELOG.md/README.md/docs, validate, and open a PR
+
 # E2E defect-fix milestone
 
 - [x] Fix guest booking and management page styling
