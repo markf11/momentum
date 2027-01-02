@@ -151,6 +151,12 @@ The Motion model:
 - **Scope:** the first enforcement covers Google calendar OAuth/sync/event helpers, Outlook authorization URL creation, and centralized Google/Outlook token refresh. Existing provider logs that already write only error-message strings are not mass-rewritten in this milestone.
 - **Deferred:** broader audit of provider error-message contents and non-error debug logging; those require provider-specific verification because useful diagnostics must be preserved without credential material.
 
+## D21 — Dependency security triage — ADOPTED (2027-01-02, implementation default, reversible)
+
+- **Safe remediation first:** production audit findings are reduced by removing unused direct dependencies and applying compatible or API-compatible upgrades. `@auth/core`, `@auth/prisma-adapter`, and `@azure/msal-node` had no imports in this repository; Momentum uses NextAuth v4 credentials auth without the Prisma adapter. Removing them is preferred to carrying unused vulnerable attack surface.
+- **Upgraded packages:** bcrypt 6, Resend 6, googleapis 191, Zod 4, and `@hookform/resolvers` 7 are adopted after type-check/build validation. Zod 4 requires `issues` instead of the removed `errors` compatibility alias and explicit key schemas in `z.record`.
+- **Deferred major migrations:** Next.js 16 and BullMQ 6 are not upgraded in this triage. Next.js 16 is a framework migration with tooling changes (including the removal of `next lint`), and BullMQ is currently unused by the open-source runtime but reserved for SAAS background jobs that cannot be fully validated from this repository. These remaining moderate/high audit findings require dedicated migration milestones rather than blind forced upgrades.
+
 ## Build order (agreed)
 
 1. Local `momentum` repo from FluidCalendar, docs moved over.
