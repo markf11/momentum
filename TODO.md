@@ -2,7 +2,7 @@
 
 - [x] Baseline production npm audit findings and identify safe remediations
 - [x] Apply compatible dependency upgrades or document justified exceptions
-- [ ] Validate app/tests/build, update CHANGELOG.md/docs, and open a PR
+- [x] Validate app/tests/build, update CHANGELOG.md/docs, and open a PR
 
 # Provider log sanitization milestone
 
