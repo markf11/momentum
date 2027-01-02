@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { GaxiosError } from "gaxios";
 
 import { authenticateRequest } from "@/lib/auth/api-auth";
+import { logger } from "@/lib/logger";
+import { providerErrorLogMetadata } from "@/lib/provider-error-log";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
 
@@ -56,7 +58,11 @@ export async function PATCH(
     requestReplan(userId);
     return NextResponse.json(updatedFeed);
   } catch (error) {
-    console.error("Failed to update Google calendar:", error);
+    logger.error(
+      "Failed to update Google calendar",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     if (error instanceof GaxiosError && Number(error.code) === 401) {
       return NextResponse.json(
         { error: "Authentication failed. Please try signing in again." },
@@ -103,7 +109,11 @@ export async function DELETE(
     requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Failed to delete Google calendar:", error);
+    logger.error(
+      "Failed to delete Google calendar",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     if (error instanceof GaxiosError && Number(error.code) === 401) {
       return NextResponse.json(
         { error: "Authentication failed. Please try signing in again." },

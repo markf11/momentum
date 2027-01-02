@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added provider error-log sanitization for Google/Outlook OAuth, token refresh, and calendar API failures: raw HTTP client error objects are no longer written to logs because they can contain authorization headers, OAuth client secrets, or token payloads; logs retain only safe type/status/code metadata
 - Added authenticated encryption at rest for Google/Outlook tokens and CalDAV passwords stored in provider accounts, including transparent decryption for provider clients, a startup migration for legacy plaintext rows, optional independent `MOMENTUM_CREDENTIALS_KEY` key material, and removal of legacy task-provider credential fields from the provider-list API response
 - Added production security headers, including a content-security policy scoped to the application and Cloudflare Turnstile, frame denial, nosniff, strict-origin referrer policy and restrictive permissions policy
 - Added optional Cloudflare Turnstile protection for public booking creation: guests complete the widget when configured, and the server verifies the token, booking action, and exact frontend hostname before checking availability or writing a booking

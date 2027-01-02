@@ -8,6 +8,8 @@ import { authenticateRequest } from "@/lib/auth/api-auth";
 import { createAllDayDate, newDate, newDateFromYMD } from "@/lib/date-utils";
 import { normalizeTransparency } from "@/lib/event-transparency";
 import { createGoogleOAuthClient } from "@/lib/google";
+import { logger } from "@/lib/logger";
+import { providerErrorLogMetadata } from "@/lib/provider-error-log";
 import { getGoogleCalendarClient } from "@/lib/google-calendar";
 import { prisma } from "@/lib/prisma";
 import { requestReplan } from "@/lib/replan-coordinator";
@@ -160,14 +162,22 @@ export async function GET(request: NextRequest) {
         new URL("/settings", process.env.NEXTAUTH_URL!)
       );
     } catch (error) {
-      console.error("Failed to exchange code for tokens:", error);
+      logger.error(
+        "Failed to exchange code for tokens",
+        providerErrorLogMetadata(error),
+        LOG_SOURCE
+      );
       return NextResponse.json(
         { error: "Failed to authenticate with Google" },
         { status: 401 }
       );
     }
   } catch (error) {
-    console.error("Google Calendar OAuth error:", error);
+    logger.error(
+      "Google Calendar OAuth error",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     return NextResponse.json(
       { error: "Failed to authenticate with Google" },
       { status: 500 }
@@ -229,7 +239,11 @@ export async function POST(request: NextRequest) {
         calendarId,
       });
     } catch (error) {
-      console.error("Failed to access calendar:", error);
+      logger.error(
+        "Failed to access calendar",
+        providerErrorLogMetadata(error),
+        LOG_SOURCE
+      );
       return NextResponse.json(
         { error: "Failed to access calendar" },
         { status: 403 }
@@ -272,7 +286,11 @@ export async function POST(request: NextRequest) {
             });
             masterEvents.set(recId, masterEvent.data);
           } catch (error) {
-            console.error("Failed to fetch master event:", error);
+            logger.error(
+              "Failed to fetch master event",
+              providerErrorLogMetadata(error),
+              LOG_SOURCE
+            );
           }
         }
       }
@@ -445,7 +463,11 @@ export async function POST(request: NextRequest) {
     requestReplan(userId);
     return NextResponse.json(feed);
   } catch (error) {
-    console.error("Failed to add calendar:", error);
+    logger.error(
+      "Failed to add calendar",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
     return NextResponse.json(
       { error: "Failed to add calendar" },
       { status: 500 }
@@ -530,7 +552,11 @@ export async function PUT(request: NextRequest) {
             masterEvents.set(eventId, recurrence);
           }
         } catch (error) {
-          console.error("Failed to fetch master event:", error);
+          logger.error(
+            "Failed to fetch master event",
+            providerErrorLogMetadata(error),
+            LOG_SOURCE
+          );
         }
       }
     }
@@ -618,7 +644,11 @@ export async function PUT(request: NextRequest) {
     requestReplan(userId);
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
-    console.error("Failed to sync Google calendar:", error);
+    logger.error(
+      "Failed to sync Google calendar",
+      providerErrorLogMetadata(error),
+      LOG_SOURCE
+    );
 
     // Check if it's an auth error
     if (error instanceof GaxiosError && Number(error.code) === 401) {
