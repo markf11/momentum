@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Reduced production dependency audit findings from 38 to 5 with zero criticals by removing unused Auth.js/Azure MSAL dependencies, applying compatible security updates, upgrading bcrypt, Resend, googleapis, Zod, and form resolvers, and adapting Zod validation-error handling; remaining Next.js 16 and BullMQ 6 major migrations are explicitly deferred pending dedicated validation
 - Added provider error-log sanitization for Google/Outlook OAuth, token refresh, and calendar API failures: raw HTTP client error objects are no longer written to logs because they can contain authorization headers, OAuth client secrets, or token payloads; logs retain only safe type/status/code metadata
 - Added authenticated encryption at rest for Google/Outlook tokens and CalDAV passwords stored in provider accounts, including transparent decryption for provider clients, a startup migration for legacy plaintext rows, optional independent `MOMENTUM_CREDENTIALS_KEY` key material, and removal of legacy task-provider credential fields from the provider-list API response
 - Added production security headers, including a content-security policy scoped to the application and Cloudflare Turnstile, frame denial, nosniff, strict-origin referrer policy and restrictive permissions policy

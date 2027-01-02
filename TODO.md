@@ -1,3 +1,9 @@
+# Dependency security triage milestone
+
+- [x] Baseline production npm audit findings and identify safe remediations
+- [x] Apply compatible dependency upgrades or document justified exceptions
+- [x] Validate app/tests/build, update CHANGELOG.md/docs, and open a PR
+
 # Provider log sanitization milestone
 
 - [x] Add safe provider error metadata helpers
